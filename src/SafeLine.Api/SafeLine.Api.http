@@ -1,0 +1,6 @@
+@SafeLine.Api_HostAddress = http://localhost:5016
+
+GET {{SafeLine.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
