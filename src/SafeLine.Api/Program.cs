@@ -7,7 +7,10 @@ using Google.Cloud.Firestore;
 using SafeLine.Api.Features.Reports;
 using SafeLine.Api.Infrastructure.Firestore;
 using SafeLine.Api.Infrastructure.Security;
-using Serilog; // Adicionado Serilog
+using Serilog;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using SafeLine.Api.Infrastructure.Interfaces;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -30,13 +33,33 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Configura a conexão com o FirestoreDb usando o Project ID
+// Config o FirestoreDb usando o Project ID
 var projectId = builder.Configuration["Firebase:ProjectId"] ?? "safeline-lobios";
 builder.Services.AddSingleton(_ => FirestoreDb.Create(projectId));
 
 // Injeção de Dependências da Aplicação
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
-builder.Services.AddHttpClient<ITurnstileService, TurnstileService>(); // Injeta o Turnstile com HttpClient
+builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
+
+// Lê o ID do projeto do appsettings
+var firebaseProjectId = builder.Configuration["Firebase:ProjectId"];
+
+// Config Autenticação JWT validando contra as chaves públicas do Google
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.Authority = $"https://securetoken.google.com/{firebaseProjectId}";
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = $"https://securetoken.google.com/{firebaseProjectId}",
+            ValidateAudience = true,
+            ValidAudience = firebaseProjectId,
+            ValidateLifetime = true
+        };
+    });
+
+builder.Services.AddAuthorization();
 
 // Config do Rate Limit
 builder.Services.AddRateLimiter(options =>
@@ -61,6 +84,10 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+// Habilita a autenticação e autorização na pipeline
+app.UseAuthentication();
+app.UseAuthorization();
 
 // Inicializa o FirebaseAdmin para acesso ao banco
 FirebaseApp.Create(new AppOptions
@@ -87,5 +114,8 @@ app.MapCreateReportEndpoint();
 
 // Mapeia o endpoint de consulta de denúncias
 app.MapGetReportByProtocolEndpoint();
+
+// Mapeia o endpoint de atualização de status (RH)
+app.MapUpdateReportStatusEndpoint();
 
 app.Run();

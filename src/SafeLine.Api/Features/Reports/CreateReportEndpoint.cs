@@ -1,5 +1,6 @@
 using FluentValidation;
 using SafeLine.Api.Infrastructure.Firestore;
+using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Shared;
 

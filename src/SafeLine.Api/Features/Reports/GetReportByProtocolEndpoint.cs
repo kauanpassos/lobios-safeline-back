@@ -1,5 +1,6 @@
 using SafeLine.Api.Infrastructure.Firestore;
 using SafeLine.Api.Shared;
+using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Reports;
 
