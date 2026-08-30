@@ -1,3 +1,4 @@
+using System.IO;
 using System.Threading.RateLimiting;
 using FirebaseAdmin;
 using Google.Apis.Auth.OAuth2;
@@ -33,9 +34,24 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Config o FirestoreDb usando o Project ID
+// Config de Credenciais
+var gcpJson = Environment.GetEnvironmentVariable("GCP_CREDENTIALS");
+
+if (!string.IsNullOrWhiteSpace(gcpJson))
+{
+    var tempKeyFilePath = Path.Combine(Path.GetTempPath(), "gcp-key.json");
+    File.WriteAllText(tempKeyFilePath, gcpJson);
+    Environment.SetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS", tempKeyFilePath);
+}
+
+var credential = GoogleCredential.GetApplicationDefault();
+
 var projectId = builder.Configuration["Firebase:ProjectId"] ?? "safeline-lobios";
-builder.Services.AddSingleton(_ => FirestoreDb.Create(projectId));
+builder.Services.AddSingleton(_ => new FirestoreDbBuilder
+{
+    ProjectId = projectId,
+    Credential = credential
+}.Build());
 
 // Injeção de Dependências da Aplicação
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
@@ -89,10 +105,10 @@ var app = builder.Build();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Inicializa o FirebaseAdmin para acesso ao banco
+// Inicializa o FirebaseAdmin para acesso ao banco usando a mesma credencial
 FirebaseApp.Create(new AppOptions
 {
-    Credential = GoogleCredential.GetApplicationDefault()
+    Credential = credential
 });
 
 if (app.Environment.IsDevelopment())
