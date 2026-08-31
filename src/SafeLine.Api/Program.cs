@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using FluentValidation;
 using Google.Cloud.Firestore;
 using SafeLine.Api.Features.Reports;
+using SafeLine.Api.Features.Auth;
 using SafeLine.Api.Infrastructure.Firestore;
 using SafeLine.Api.Infrastructure.Security;
 using Serilog;
@@ -56,6 +57,7 @@ builder.Services.AddSingleton(_ => new FirestoreDbBuilder
 // Injeção de Dependências da Aplicação
 builder.Services.AddScoped<IReportRepository, ReportRepository>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
+builder.Services.AddHttpClient<FirebaseAuthService>();
 
 // Lê o ID do projeto do appsettings
 var firebaseProjectId = builder.Configuration["Firebase:ProjectId"];
@@ -124,6 +126,10 @@ app.UseCors("AllowFrontend");
 app.UseRateLimiter();
 
 app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running securely." }));
+
+// Mapeia os endpoints de Autenticação (Login e Cadastro)
+app.MapRegisterEndpoint();
+app.MapLoginEndpoint();
 
 // Mapeia o endpoint de criação de denúncias
 app.MapCreateReportEndpoint();
