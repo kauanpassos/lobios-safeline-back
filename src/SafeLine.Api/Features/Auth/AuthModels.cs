@@ -1,0 +1,23 @@
+namespace SafeLine.Api.Features.Auth;
+
+public record RegisterRequest(string Email, string Password, string? Name);
+public record LoginRequest(string Email, string Password);
+
+public record AuthResponse(
+    string Token,
+    string RefreshToken,
+    string ExpiresIn,
+    string LocalId,
+    string Email
+);
+
+internal record FirebaseAuthResponse(
+    string idToken,
+    string email,
+    string refreshToken,
+    string expiresIn,
+    string localId
+);
+
+internal record FirebaseErrorDetail(int code, string message);
+internal record FirebaseErrorResponse(FirebaseErrorDetail error);
