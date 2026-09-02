@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace SafeLine.Api.Features.Auth;
+namespace SafeLine.Api.Features.Authentication;
 
 public class FirebaseAuthService
 {
@@ -11,7 +11,7 @@ public class FirebaseAuthService
     public FirebaseAuthService(HttpClient httpClient, IConfiguration configuration)
     {
         _httpClient = httpClient;
-        _apiKey = configuration["Firebase:ApiKey"] 
+        _apiKey = configuration["Firebase:ApiKey"]
                   ?? throw new InvalidOperationException("Firebase ApiKey não configurada.");
     }
 
@@ -71,7 +71,7 @@ public class FirebaseAuthService
         }
 
         var fbResult = JsonSerializer.Deserialize<FirebaseAuthResponse>(responseBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        
+
         if (fbResult is null)
         {
             throw new InvalidOperationException("Resposta inválida do serviço de autenticação.");

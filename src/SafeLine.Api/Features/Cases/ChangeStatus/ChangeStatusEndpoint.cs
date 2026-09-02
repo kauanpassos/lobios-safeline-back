@@ -1,22 +1,19 @@
 using SafeLine.Api.Infrastructure.Interfaces;
 
-namespace SafeLine.Api.Features.Reports;
+namespace SafeLine.Api.Features.Cases.ChangeStatus;
 
-// DTO novo status
-public record UpdateReportStatusRequest(string NewStatus);
+public record ChangeStatusRequest(string NewStatus);
 
-public static class UpdateReportStatusEndpoint
+public static class ChangeStatusEndpoint
 {
-    public static void MapUpdateReportStatusEndpoint(this IEndpointRouteBuilder app)
+    public static void MapChangeStatusEndpoint(this IEndpointRouteBuilder app)
     {
-        // Rota PATCH /admin/reports/{id}/status
-        app.MapPatch("/api/v1/admin/reports/{id}/status", async (
+        app.MapPatch("/api/v1/admin/cases/{id}/status", async (
             string id,
-            UpdateReportStatusRequest request,
-            IReportRepository repository,
+            ChangeStatusRequest request,
+            ICaseRepository repository,
             CancellationToken cancellationToken) =>
         {
-            // Status válidos
             var validStatuses = new[] { "Nova", "Em Análise", "Concluída", "Deletar" };
             if (!validStatuses.Contains(request.NewStatus))
             {
@@ -30,10 +27,10 @@ public static class UpdateReportStatusEndpoint
             }
             catch (Grpc.Core.RpcException ex) when (ex.StatusCode == Grpc.Core.StatusCode.NotFound)
             {
-                return Results.NotFound(new { Message = "Denúncia não encontrada." });
+                return Results.NotFound(new { Message = "Caso não encontrado." });
             }
         })
         .RequireAuthorization()
-        .WithTags("Admin");
+        .WithTags("Cases");
     }
 }

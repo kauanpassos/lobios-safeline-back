@@ -1,4 +1,6 @@
-namespace SafeLine.Api.Features.Auth;
+using SafeLine.Api.Features.Authentication;
+
+namespace SafeLine.Api.Features.Authentication.Login;
 
 public static class LoginEndpoint
 {
