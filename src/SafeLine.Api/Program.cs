@@ -1,28 +1,33 @@
-using System.IO;
 using System.Threading.RateLimiting;
-using FirebaseAdmin;
-using Google.Apis.Auth.OAuth2;
 using Microsoft.AspNetCore.RateLimiting;
-using FluentValidation;
-using Google.Cloud.Firestore;
-using SafeLine.Api.Features.Reports;
-using SafeLine.Api.Features.Auth;
-using SafeLine.Api.Infrastructure.Firestore;
-using SafeLine.Api.Infrastructure.Security;
-using Serilog;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
+using Google.Cloud.Firestore;
+using FluentValidation;
+using Serilog;
+
+using SafeLine.Api.Infrastructure.Firestore;
+using SafeLine.Api.Infrastructure.Firestore.Repositories;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Infrastructure.Security;
+
+using SafeLine.Api.Features.Authentication;
+using SafeLine.Api.Features.Authentication.Login;
+using SafeLine.Api.Features.Authentication.Register;
+using SafeLine.Api.Features.Cases.CreateCase;
+using SafeLine.Api.Features.Cases.GetCase;
+using SafeLine.Api.Features.Cases.ListCases;
+using SafeLine.Api.Features.Cases.ChangeStatus;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Config do Serilog
-builder.Host.UseSerilog((context, configuration) => 
+builder.Host.UseSerilog((context, configuration) =>
     configuration.WriteTo.Console().Enrich.FromLogContext());
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddValidatorsFromAssemblyContaining<CreateReportValidator>();
+builder.Services.AddValidatorsFromAssemblyContaining<CreateCaseValidator>();
 
 // Config do CORS
 builder.Services.AddCors(options =>
@@ -35,34 +40,17 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Config de Credenciais
-var gcpJson = Environment.GetEnvironmentVariable("GCP_CREDENTIALS");
+// Infraestrutura do Firestore
+builder.Services.AddSingleton<FirestoreProvider>();
+builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
+builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 
-if (!string.IsNullOrWhiteSpace(gcpJson))
-{
-    var tempKeyFilePath = Path.Combine(Path.GetTempPath(), "gcp-key.json");
-    File.WriteAllText(tempKeyFilePath, gcpJson);
-    Environment.SetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS", tempKeyFilePath);
-}
-
-var credential = GoogleCredential.GetApplicationDefault();
-
-var projectId = builder.Configuration["Firebase:ProjectId"] ?? "safeline-lobios";
-builder.Services.AddSingleton(_ => new FirestoreDbBuilder
-{
-    ProjectId = projectId,
-    Credential = credential
-}.Build());
-
-// Injeção de Dependências da Aplicação
-builder.Services.AddScoped<IReportRepository, ReportRepository>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
 
-// Lê o ID do projeto do appsettings
-var firebaseProjectId = builder.Configuration["Firebase:ProjectId"];
+// Config Autenticação JWT (Firebase)
+var firebaseProjectId = builder.Configuration["Firebase:ProjectId"] ?? "safeline-lobios";
 
-// Config Autenticação JWT validando contra as chaves públicas do Google
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
@@ -86,58 +74,44 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("StrictPublicPolicy", httpContext =>
     {
-        // Pega o IP original
         var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
         return RateLimitPartition.GetSlidingWindowLimiter(clientIp, _ =>
             new SlidingWindowRateLimiterOptions
             {
-                PermitLimit = 5, // Max de 5 requisições
-                Window = TimeSpan.FromMinutes(1), // Minuto
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
                 SegmentsPerWindow = 3,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-                QueueLimit = 0 // Não enfileirar, rejeitar imediatamente
+                QueueLimit = 0
             });
     });
 });
 
 var app = builder.Build();
 
-// Habilita a autenticação e autorização na pipeline
-app.UseAuthentication();
-app.UseAuthorization();
-
-// Inicializa o FirebaseAdmin para acesso ao banco usando a mesma credencial
-FirebaseApp.Create(new AppOptions
-{
-    Credential = credential
-});
-
+// Pipeline de Requisições
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 
-// Ativa o CORS antes do Rate Limit e Rotas
 app.UseCors("AllowFrontend");
-
-// Middleware do Rate Limit
 app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
 
+// Health Check
 app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running securely." }));
 
-// Mapeia os endpoints de Autenticação (Login e Cadastro)
+// Rotas de Autenticação
 app.MapRegisterEndpoint();
 app.MapLoginEndpoint();
 
-// Mapeia o endpoint de criação de denúncias
-app.MapCreateReportEndpoint();
-
-// Mapeia o endpoint de consulta de denúncias
-app.MapGetReportByProtocolEndpoint();
-
-// Mapeia o endpoint de atualização de status (RH)
-app.MapUpdateReportStatusEndpoint();
+// Rotas de Casos
+app.MapCreateCaseEndpoint();
+app.MapGetCaseEndpoint();
+app.MapListCasesEndpoint();
+app.MapChangeStatusEndpoint();
 
 app.Run();

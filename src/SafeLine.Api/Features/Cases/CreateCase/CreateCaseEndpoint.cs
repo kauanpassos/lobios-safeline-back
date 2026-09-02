@@ -1,18 +1,18 @@
 using FluentValidation;
-using SafeLine.Api.Infrastructure.Firestore;
+using SafeLine.Api.Domain;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Shared;
 
-namespace SafeLine.Api.Features.Reports;
+namespace SafeLine.Api.Features.Cases.CreateCase;
 
 // DTO de Entrada
-public record CreateReportRequest(string CategoryId, string Content, string TurnstileToken);
+public record CreateCaseRequest(string CategoryId, string Content, string TurnstileToken);
 
 // Validador de Segurança e Regras de Negócio
-public class CreateReportValidator : AbstractValidator<CreateReportRequest>
+public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
 {
-    public CreateReportValidator()
+    public CreateCaseValidator()
     {
         RuleFor(x => x.CategoryId)
             .NotEmpty().WithMessage("A categoria é obrigatória.");
@@ -21,26 +21,26 @@ public class CreateReportValidator : AbstractValidator<CreateReportRequest>
             .NotEmpty().WithMessage("O relato não pode estar vazio.")
             .MinimumLength(10).WithMessage("O relato deve ter pelo menos 10 caracteres para ser compreensível.")
             .MaximumLength(5000).WithMessage("O relato excedeu o limite máximo de 5000 caracteres.");
-            
+
         RuleFor(x => x.TurnstileToken)
             .NotEmpty().WithMessage("Validação de segurança obrigatória.");
     }
 }
 
 // DTO de Saída (O que vamos devolver ao frontend)
-public record CreateReportResponse(string Protocol, string Message);
+public record CreateCaseResponse(string Protocol, string Message);
 
 // O Endpoint e a Lógica
-public static class CreateReportEndpoint
+public static class CreateCaseEndpoint
 {
-    public static void MapCreateReportEndpoint(this IEndpointRouteBuilder app)
+    public static void MapCreateCaseEndpoint(this IEndpointRouteBuilder app)
     {
         // Rota POST
-        app.MapPost("/api/v1/reports", async (
-            CreateReportRequest request,
-            IValidator<CreateReportRequest> validator,
+        app.MapPost("/api/v1/cases", async (
+            CreateCaseRequest request,
+            IValidator<CreateCaseRequest> validator,
             ITurnstileService turnstileService,
-            IReportRepository repository,
+            ICaseRepository repository,
             CancellationToken cancellationToken) =>
         {
             // Valida a requisição antes de tudo (Tamanho, campos vazios, etc)
@@ -65,7 +65,7 @@ public static class CreateReportEndpoint
             var timeWindow = GetTimeWindow(DateTimeOffset.UtcNow);
             var createdAtWindow = $"{DateTimeOffset.UtcNow:dd/MM/yyyy} - {timeWindow}";
 
-            var report = new Report
+            var newCase = new Case
             {
                 CategoryId = request.CategoryId,
                 Content = request.Content,
@@ -74,16 +74,16 @@ public static class CreateReportEndpoint
             };
 
             // Efetua a persistência real no Firestore
-            await repository.AddAsync(report, cancellationToken);
+            await repository.AddAsync(newCase, cancellationToken);
 
             // Retorna o protocolo em texto limpo para o usuário, mas armazena apenas o hash no banco
-            return Results.Ok(new CreateReportResponse(
+            return Results.Ok(new CreateCaseResponse(
                 rawProtocol,
                 "Denúncia registrada. Guarde este protocolo com segurança, não há como recuperá-lo em caso de perda."
             ));
         })
         .RequireRateLimiting("StrictPublicPolicy") //IP em memória/proteção contra abuso
-        .WithTags("Reports");
+        .WithTags("Cases");
     }
 
     // Método auxiliar para não gravar a hora exata na interface do RH

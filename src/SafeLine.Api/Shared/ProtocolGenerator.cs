@@ -11,7 +11,7 @@ public static class ProtocolGenerator
     {
         var part1 = RandomNumberGenerator.GetString(AllowedChars, 3);
         var part2 = RandomNumberGenerator.GetString(AllowedChars, 3);
-        
+
         return $"{part1}-{part2}"; // Ex: M4X-9T2
     }
 }

@@ -9,7 +9,21 @@
 *.user
 *.userosscache
 *.sln.docstates
+.env*
 *.env
+
+# Operating System Files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# JetBrains Rider
+.idea/
+*.sln.iml
 
 # User-specific files (MonoDevelop/Xamarin Studio)
 *.userprefs
@@ -267,6 +281,8 @@ ClientBin/
 *.dbproj.schemaview
 *.jfm
 *.pfx
+*.pem
+*.key
 *.publishsettings
 orleans.codegen.cs
 
@@ -427,4 +443,10 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# Security, Credentials & Local Environment Secrets
 firebase-credentials.json
+gcp-key.json
+service-account*.json
+appsettings.Local.json
+appsettings.*.local.json

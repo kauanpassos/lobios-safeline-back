@@ -1,4 +1,6 @@
-namespace SafeLine.Api.Features.Auth;
+using SafeLine.Api.Features.Authentication;
+
+namespace SafeLine.Api.Features.Authentication.Register;
 
 public static class RegisterEndpoint
 {
