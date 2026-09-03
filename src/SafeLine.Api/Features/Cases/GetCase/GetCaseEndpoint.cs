@@ -3,8 +3,8 @@ using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
 
-// DTO de Saída
-public record GetCaseResponse(string Status, string CategoryId, string Content, string CreatedAtWindow);
+// DTO de Saída censurado: Removemos a propriedade 'Content' (Falha A5 corrigida)
+public record GetCaseResponse(string Status, string CategoryId, string CreatedAtWindow);
 
 public static class GetCaseEndpoint
 {
@@ -28,11 +28,10 @@ public static class GetCaseEndpoint
                 return Results.NotFound(new { Message = "Protocolo inválido ou não encontrado." });
             }
 
-            // Retorna os dados mapeados para o usuário
+            // Retorna os dados mapeados e seguros para o usuário 
             return Results.Ok(new GetCaseResponse(
                 caseItem.Status,
                 caseItem.CategoryId,
-                caseItem.Content,
                 caseItem.CreatedAtWindow
             ));
         })

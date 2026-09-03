@@ -30,7 +30,7 @@ public static class ChangeStatusEndpoint
                 return Results.NotFound(new { Message = "Caso não encontrado." });
             }
         })
-        .RequireAuthorization()
+        .RequireAuthorization("AdminOnly") // <- Blindagem de Admin ativada! (Falha A3/A4)
         .WithTags("Cases");
     }
 }
