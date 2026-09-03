@@ -34,11 +34,20 @@ public class CaseRepository : ICaseRepository
         return snapshot.Documents[0].ConvertTo<Case>();
     }
 
-    public async Task<List<Case>> GetAllAsync(CancellationToken cancellationToken)
+    // Correção A3: Limitando resultados e ordenando para não estourar a memória
+    public async Task<List<Case>> GetAllAsync(int limit = 50, CancellationToken cancellationToken = default)
     {
+        if (limit is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "O limite deve estar entre 1 e 100.");
+        }
+
         var collection = _firestoreDb.Collection(CollectionName);
 
-        var snapshot = await collection.GetSnapshotAsync(cancellationToken);
+        var snapshot = await collection
+            .OrderByDescending("CreatedAt") // Nota: Você precisará criar esse índice no painel do Firestore!
+            .Limit(limit)
+            .GetSnapshotAsync(cancellationToken);
 
         return snapshot.Documents
             .Select(doc => doc.ConvertTo<Case>())
@@ -49,9 +58,11 @@ public class CaseRepository : ICaseRepository
     {
         var document = _firestoreDb.Collection(CollectionName).Document(id);
 
+        // Correção M5: Agora gravamos a data exata em que o status foi alterado para auditoria!
         var updates = new Dictionary<string, object>
         {
-            { "Status", newStatus }
+            { "Status", newStatus },
+            { "UpdatedAt", Timestamp.GetCurrentTimestamp() }
         };
 
         await document.UpdateAsync(updates, cancellationToken: cancellationToken);

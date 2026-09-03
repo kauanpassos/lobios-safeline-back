@@ -15,7 +15,8 @@ public class FirebaseAuthService
                   ?? throw new InvalidOperationException("Firebase ApiKey não configurada.");
     }
 
-    public async Task<AuthResponse> RegisterAsync(RegisterRequest request)
+    // Falha M2: Recebendo e repassando o CancellationToken
+    public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
         var url = $"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={_apiKey}";
         var payload = new
@@ -25,10 +26,10 @@ public class FirebaseAuthService
             returnSecureToken = true
         };
 
-        return await SendAuthRequestAsync(url, payload);
+        return await SendAuthRequestAsync(url, payload, cancellationToken);
     }
 
-    public async Task<AuthResponse> LoginAsync(LoginRequest request)
+    public async Task<AuthResponse> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
         var url = $"https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key={_apiKey}";
         var payload = new
@@ -38,14 +39,16 @@ public class FirebaseAuthService
             returnSecureToken = true
         };
 
-        return await SendAuthRequestAsync(url, payload);
+        return await SendAuthRequestAsync(url, payload, cancellationToken);
     }
 
-    private async Task<AuthResponse> SendAuthRequestAsync(string url, object payload)
+    private async Task<AuthResponse> SendAuthRequestAsync(string url, object payload, CancellationToken cancellationToken)
     {
         var jsonContent = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        var response = await _httpClient.PostAsync(url, jsonContent);
-        var responseBody = await response.Content.ReadAsStringAsync();
+        
+        // Falha M2: Passando o token para o HttpClient
+        var response = await _httpClient.PostAsync(url, jsonContent, cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {

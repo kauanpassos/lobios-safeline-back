@@ -1,4 +1,5 @@
 using SafeLine.Api.Infrastructure.Interfaces;
+using Microsoft.AspNetCore.Mvc;
 
 namespace SafeLine.Api.Features.Cases.ListCases;
 
@@ -12,9 +13,16 @@ public static class ListCasesEndpoint
         // Rota GET /admin/cases
         app.MapGet("/api/v1/admin/cases", async (
             ICaseRepository repository,
+            [FromQuery] int? limit,
             CancellationToken cancellationToken) =>
         {
-            var cases = await repository.GetAllAsync(cancellationToken);
+            var pageSize = limit ?? 50;
+            if (pageSize is < 1 or > 100)
+            {
+                return Results.BadRequest(new { Message = "O limite deve estar entre 1 e 100." });
+            }
+
+            var cases = await repository.GetAllAsync(pageSize, cancellationToken);
 
             // Mapeia para o DTO de saída do RH
             var response = cases.Select(c => new AdminCaseResponse(
@@ -27,7 +35,7 @@ public static class ListCasesEndpoint
 
             return Results.Ok(response);
         })
-        .RequireAuthorization()
+        .RequireAuthorization("AdminOnly") // <- Blindagem ativada!
         .WithTags("Cases");
     }
 }
