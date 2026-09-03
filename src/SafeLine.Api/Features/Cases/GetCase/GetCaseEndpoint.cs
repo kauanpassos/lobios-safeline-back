@@ -3,7 +3,7 @@ using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
 
-// DTO de Saída censurado: Removemos a propriedade 'Content' (Falha A5 corrigida)
+// DTO de Saída
 public record GetCaseResponse(string Status, string CategoryId, string CreatedAtWindow);
 
 public static class GetCaseEndpoint

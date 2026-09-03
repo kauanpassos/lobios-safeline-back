@@ -22,6 +22,6 @@ public static class RegisterEndpoint
             }
         })
         .AllowAnonymous()
-        .RequireRateLimiting("StrictPublicPolicy"); // Falha A3 corrigida!
+        .RequireRateLimiting("StrictPublicPolicy");
     }
 }

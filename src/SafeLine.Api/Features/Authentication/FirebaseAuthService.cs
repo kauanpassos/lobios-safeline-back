@@ -14,8 +14,6 @@ public class FirebaseAuthService
         _apiKey = configuration["Firebase:ApiKey"]
                   ?? throw new InvalidOperationException("Firebase ApiKey não configurada.");
     }
-
-    // Falha M2: Recebendo e repassando o CancellationToken
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
         var url = $"https://identitytoolkit.googleapis.com/v1/accounts:signUp?key={_apiKey}";
@@ -45,8 +43,6 @@ public class FirebaseAuthService
     private async Task<AuthResponse> SendAuthRequestAsync(string url, object payload, CancellationToken cancellationToken)
     {
         var jsonContent = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
-        
-        // Falha M2: Passando o token para o HttpClient
         var response = await _httpClient.PostAsync(url, jsonContent, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 

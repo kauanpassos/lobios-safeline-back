@@ -1,319 +1,301 @@
-# SafeLine Backend
+# SafeLine API
 
-Backend da plataforma SafeLine, responsável pelo recebimento, armazenamento e consulta de denúncias, com foco em anonimato, segurança e proteção dos dados.
+![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?logo=dotnet)
+![Status](https://img.shields.io/badge/status-em%20desenvolvimento-yellow)
+![License](https://img.shields.io/badge/license-interno-lightgrey)
+
+API RESTful do **SafeLine**, plataforma de denúncias corporativas destinada ao recebimento, processamento e acompanhamento de ocorrências sensíveis.
+
+O sistema foi desenvolvido com foco em **privacidade, controle de acesso, rastreabilidade e proteção dos dados**. As denúncias são identificadas por um protocolo público, cujo valor em texto puro não é persistido.
+
+## Visão geral
+
+A API disponibiliza dois fluxos principais:
+
+- **Área pública:** criação de denúncias e consulta de casos por protocolo.
+- **Área administrativa:** autenticação, consulta e gerenciamento dos casos.
+
+O protocolo é apresentado ao denunciante somente no momento da criação e armazenado no banco exclusivamente em formato de hash SHA-256.
+
+A arquitetura separa regras de negócio, endpoints, infraestrutura e persistência, mantendo o acesso ao Firestore centralizado e controlado.
 
 ## Stack
 
-* .NET Minimal APIs
-* Google Cloud Firestore
-* Cloudflare Turnstile
-* SHA-256
-* Swagger / OpenAPI
+| Tecnologia | Utilização |
+| --- | --- |
+| .NET 10 / ASP.NET Core | API e pipeline HTTP |
+| Minimal APIs | Definição dos endpoints |
+| Google Cloud Firestore | Persistência dos casos |
+| Firebase Admin SDK | Integração com Firebase e autenticação |
+| JWT Bearer | Autenticação da área administrativa |
+| Cloudflare Turnstile | Proteção contra automação e bots |
+| FluentValidation | Validação de dados de entrada |
+| Serilog | Logging estruturado |
+| OpenAPI / Swagger | Documentação da API em desenvolvimento |
+| SHA-256 | Hash do protocolo público |
 
 ## Arquitetura
 
-O projeto utiliza separação de responsabilidades para evitar acoplamento entre os endpoints, regras de negócio e persistência.
-
-```text
-SafeLine.Api
-├── Endpoints
-├── Domain
-├── DTOs
-├── Repositories
-├── Services
-├── Helpers
-└── Program.cs
-```
-
-Fluxo principal:
-
 ```text
 HTTP Request
-    ↓
-Endpoint
-    ↓
-Service / Regra de negócio
-    ↓
-Repository
-    ↓
-Firestore
+     │
+     ▼
+Exception Handling / Forwarded Headers
+     │
+     ▼
+CORS / Rate Limiting / JWT
+     │
+     ▼
+Features
+Endpoints / Handlers
+     │
+     ▼
+Infrastructure / Repositories
+     │
+     ▼
+Google Cloud Firestore
+````
+
+### Estrutura do projeto
+
+```text
+src/SafeLine.Api
+├── Domain/             Entidades e regras de domínio
+├── Features/           Casos de uso e endpoints
+├── Infrastructure/     Firestore e serviços externos
+├── Middlewares/        Middlewares globais
+├── Shared/             Utilitários compartilhados
+└── Program.cs          Configuração e pipeline da aplicação
 ```
 
-Os endpoints não devem acessar diretamente o banco de dados.
+## Funcionalidades
+
+* Cadastro e autenticação de usuários administrativos.
+* Emissão de JWT para acesso à área administrativa.
+* Criação pública de denúncias.
+* Validação de Cloudflare Turnstile.
+* Geração de protocolo público.
+* Consulta de casos por protocolo.
+* Listagem administrativa paginada.
+* Atualização do status dos casos.
+* Registro da data de atualização dos casos.
+* Respostas públicas com exposição mínima de dados.
+* Endpoint de health check para monitoramento e deploy.
 
 ## Segurança
 
-A segurança é um requisito fundamental do projeto.
+### Autenticação e autorização
 
-### Protocolos
+A API utiliza Firebase para autenticação e JWT Bearer para autorização das rotas administrativas.
 
-O protocolo apresentado ao denunciante nunca é armazenado em texto puro.
+O segredo utilizado para assinatura dos tokens:
 
-```text
-Protocolo
-    ↓
-SHA-256
-    ↓
-Hash armazenado no Firestore
-```
+* Deve possuir no mínimo 32 caracteres.
+* Não pode estar definido diretamente no código-fonte.
+* Deve ser fornecido por variável de ambiente ou mecanismo de gerenciamento de secrets.
 
-Na consulta, o protocolo recebido é convertido novamente em SHA-256 e utilizado para localizar a denúncia.
+Os tokens validam:
+
+* Assinatura.
+* Issuer.
+* Audience.
+* Validade.
+
+As rotas administrativas exigem a policy `AdminOnly` e a role `Admin`.
+
+O acesso administrativo também é limitado aos e-mails definidos em `AdminSettings__AuthorizedEmails`.
 
 ### Rate Limiting
 
-As rotas públicas devem utilizar Rate Limiting para reduzir ataques de força bruta, abuso e requisições automatizadas.
+As rotas públicas utilizam a política `StrictPublicPolicy`, configurada com:
+
+* 5 requisições por IP.
+* Janela deslizante de 1 minuto.
+* Sem fila de requisições.
+* Resposta `429 Too Many Requests` quando o limite é excedido.
+
+A política é aplicada principalmente aos fluxos de autenticação, criação e consulta de denúncias.
+
+### Proteção contra IP spoofing
+
+Em ambientes atrás de proxy, como o Render, os cabeçalhos `X-Forwarded-For` e `X-Forwarded-Proto` são processados com limite de um salto (`ForwardLimit = 1`).
+
+Isso evita confiar indiscriminadamente em cadeias arbitrárias de cabeçalhos encaminhados.
 
 ### Cloudflare Turnstile
 
-A criação de denúncias exige validação do Cloudflare Turnstile para reduzir spam e automações maliciosas.
+A criação de denúncias pode exigir validação do Cloudflare Turnstile.
 
-### Segredos
-
-Credenciais e informações sensíveis não devem ser versionadas.
-
-Exemplos:
-
-```text
-firebase-credentials.json
-GOOGLE_APPLICATION_CREDENTIALS
-Chaves de API
-Tokens
-Secrets
-```
-
-Antes de qualquer commit, deve-se verificar se nenhum segredo foi incluído no repositório.
-
-## API
-
-### Criar denúncia
-
-```http
-POST /api/v1/reports
-```
-
-Responsabilidades:
-
-1. Validar os dados de entrada.
-2. Validar o token do Turnstile.
-3. Gerar o protocolo.
-4. Gerar o hash SHA-256.
-5. Persistir a denúncia.
-6. Retornar o protocolo ao denunciante.
-
-### Consultar denúncia
-
-```http
-GET /api/v1/reports/{protocol}
-```
-
-Responsabilidades:
-
-1. Receber o protocolo.
-2. Gerar o hash SHA-256.
-3. Consultar o Firestore pelo hash.
-4. Retornar somente os dados permitidos pelo DTO de resposta.
-
-Informações internas do banco não devem ser expostas pela API.
-
-## Ambiente de Desenvolvimento
-
-### Pré-requisitos
-
-* .NET SDK compatível com o projeto
-* Projeto Firebase / Google Cloud configurado
-* Credenciais do Google Cloud
-* Credenciais do Cloudflare Turnstile
-
-### Configuração
-
-Clone o repositório:
-
-```bash
-git clone <URL_DO_REPOSITORIO>
-cd <DIRETORIO_DO_PROJETO>
-```
-
-Configure o arquivo de credenciais:
-
-```text
-firebase-credentials.json
-```
-
-O arquivo deve permanecer fora do controle de versão.
-
-Configure a variável:
-
-```text
-GOOGLE_APPLICATION_CREDENTIALS
-```
-
-Execute a aplicação:
-
-```bash
-dotnet run --project src/SafeLine.Api
-```
-
-Swagger:
-
-```text
-http://localhost:5016/swagger
-```
-
-## Git e GitHub
-
-O projeto utiliza desenvolvimento baseado em branches e Pull Requests. Alterações não devem ser realizadas diretamente na `main`.
-
-### Branches
-
-As branches devem seguir o padrão:
-
-```text
-feat/<descricao>
-fix/<descricao>
-refactor/<descricao>
-chore/<descricao>
-docs/<descricao>
-test/<descricao>
-```
-
-Exemplos:
-
-```text
-feat/create-report
-fix/turnstile-validation
-refactor/report-repository
-chore/update-dependencies
-docs/update-readme
-test/report-endpoints
-```
-
-Utilizar nomes curtos, descritivos e em inglês.
-
-### Tipos de Branch
-
-| Prefixo     | Uso                                        |
-| ----------- | ------------------------------------------ |
-| `feat/`     | Nova funcionalidade                        |
-| `fix/`      | Correção de bug                            |
-| `refactor/` | Refatoração sem alteração de comportamento |
-| `chore/`    | Manutenção, configuração ou dependências   |
-| `docs/`     | Documentação                               |
-| `test/`     | Criação ou alteração de testes             |
-
-## Conventional Commits
-
-Os commits devem seguir o padrão Conventional Commits.
-
-Formato:
-
-```text
-<type>: <description>
-```
-
-Principais tipos:
-
-| Tipo       | Uso                     |
-| ---------- | ----------------------- |
-| `feat`     | Nova funcionalidade     |
-| `fix`      | Correção de bug         |
-| `refactor` | Refatoração             |
-| `perf`     | Melhoria de performance |
-| `test`     | Testes                  |
-| `docs`     | Documentação            |
-| `chore`    | Manutenção              |
-| `build`    | Build ou dependências   |
-| `ci`       | CI/CD                   |
-
-Exemplos:
-
-```text
-feat: add report creation endpoint
-fix: validate expired turnstile token
-refactor: extract protocol hash generation
-test: add report endpoint tests
-docs: update backend setup
-chore: update firestore dependency
-ci: add backend build workflow
-```
-
-Commits devem ser pequenos, objetivos e representar uma alteração lógica única.
-
-## Pull Requests
-
-Todo Pull Request deve:
-
-* Ter título objetivo.
-* Descrever o problema e a solução.
-* Informar alterações relevantes.
-* Informar como testar.
-* Incluir testes quando aplicável.
-* Não conter credenciais ou dados sensíveis.
-* Passar por revisão antes do merge.
-
-Evitar Pull Requests que misturem funcionalidades, correções e refatorações sem relação entre si.
-
-## Code Review
-
-Durante a revisão, devem ser avaliados principalmente:
-
-* Correção da regra de negócio.
-* Segurança.
-* Tratamento de erros.
-* Validação de entrada.
-* Exposição de dados.
-* Separação de responsabilidades.
-* Qualidade e legibilidade do código.
-* Cobertura de testes.
-* Impacto em performance.
-* Compatibilidade com a arquitetura existente.
-
-O objetivo do Code Review não é apenas encontrar erros, mas garantir consistência e manutenibilidade do código.
-
-## Boas Práticas
-
-### DTOs
-
-Entidades de domínio não devem ser retornadas diretamente pela API.
-
-Utilize DTOs para controlar explicitamente os dados expostos.
-
-### Validação
-
-Dados de entrada devem ser validados antes da execução das regras de negócio.
+O token recebido do cliente é validado no backend antes da criação do caso, incluindo a validação da origem configurada para a aplicação.
 
 ### Tratamento de erros
 
-Erros devem possuir respostas HTTP apropriadas e não devem expor informações internas, stack traces ou detalhes sensíveis em ambiente de produção.
+O `ExceptionHandlingMiddleware` centraliza o tratamento de exceções não tratadas.
+
+Detalhes técnicos e stack traces permanecem restritos aos logs do servidor. As respostas HTTP utilizam `ProblemDetails`, evitando a exposição de informações internas ao cliente.
+
+### Credenciais
+
+Credenciais do Google Cloud não devem ser armazenadas no repositório.
+
+Em produção, utilize:
+
+```text
+GCP_CREDENTIALS
+```
+
+A variável deve conter o JSON completo da service account como secret.
+
+O arquivo `gcp-key.json` não faz parte da aplicação e não deve ser criado ou versionado.
+
+## Configuração
+
+As configurações hierárquicas do .NET podem ser definidas por variáveis de ambiente utilizando `__` como separador.
+
+| Variável                             | Obrigatória           | Descrição                                     |
+| ------------------------------------ | --------------------- | --------------------------------------------- |
+| `JwtSettings__Secret`                | Sim                   | Segredo HMAC do JWT. Mínimo de 32 caracteres. |
+| `JwtSettings__Issuer`                | Sim                   | Emissor esperado do token.                    |
+| `JwtSettings__Audience`              | Sim                   | Público esperado do token.                    |
+| `JwtSettings__ExpirationInMinutes`   | Não                   | Validade do JWT em minutos.                   |
+| `GCP_CREDENTIALS`                    | Sim                   | JSON da service account do Google Cloud.      |
+| `Firebase__ProjectId`                | Sim                   | ID do projeto Firebase/GCP.                   |
+| `AdminSettings__AuthorizedEmails__0` | Sim                   | E-mail autorizado para acesso administrativo. |
+| `AdminSettings__AuthorizedEmails__1` | Não                   | E-mail administrativo adicional.              |
+| `Turnstile__SecretKey`               | Conforme configuração | Chave secreta do Cloudflare Turnstile.        |
+| `ASPNETCORE_URLS`                    | Render                | URL de escuta da aplicação.                   |
+
+> **Importante:** Nunca versione tokens, chaves privadas, credenciais GCP/Firebase ou outros secrets.
+
+## Execução local
+
+### Pré-requisitos
+
+* .NET SDK 10.0.
+* Projeto Firebase/Google Cloud configurado.
+* Firestore habilitado.
+* Service account com as permissões necessárias.
+* Credenciais configuradas localmente.
+* Credenciais do Cloudflare Turnstile, quando habilitado.
+
+### Configuração
+
+Utilizando .NET User Secrets:
+
+```bash
+dotnet user-secrets --project src/SafeLine.Api set "JwtSettings:Secret" "seu-segredo-local-com-pelo-menos-32-caracteres"
+dotnet user-secrets --project src/SafeLine.Api set "JwtSettings:Issuer" "SafeLineAPI"
+dotnet user-secrets --project src/SafeLine.Api set "JwtSettings:Audience" "SafeLineFrontend"
+dotnet user-secrets --project src/SafeLine.Api set "GCP_CREDENTIALS" "<JSON_COMPLETO_DA_SERVICE_ACCOUNT>"
+```
+
+Também é possível utilizar variáveis de ambiente locais.
+
+### Build e execução
+
+```bash
+dotnet restore SafeLine.slnx
+dotnet build SafeLine.slnx
+dotnet run --project src/SafeLine.Api
+```
+
+Em ambiente de desenvolvimento, a documentação Swagger estará disponível na porta configurada pela aplicação.
+
+Health check:
+
+```http
+GET /health
+```
+
+## Deploy
+
+A aplicação possui `Dockerfile` para execução em plataformas compatíveis, como Render.
+
+Para produção:
+
+1. Configure as variáveis de ambiente necessárias.
+2. Armazene credenciais exclusivamente como secrets.
+3. Exponha a porta `8080`.
+4. Configure o health check para `GET /health`.
+5. Mantenha o Swagger desabilitado em produção, salvo necessidade específica.
+
+## Endpoints
+
+| Método  | Rota                              | Acesso  | Descrição                         |
+| ------- | --------------------------------- | ------- | --------------------------------- |
+| `GET`   | `/health`                         | Público | Health check da aplicação.        |
+| `POST`  | `/api/auth/register`              | Público | Cadastro de usuário.              |
+| `POST`  | `/api/auth/login`                 | Público | Autenticação e emissão de JWT.    |
+| `POST`  | `/api/v1/cases`                   | Público | Criação de denúncia.              |
+| `GET`   | `/api/v1/cases/{protocol}`        | Público | Consulta de caso por protocolo.   |
+| `GET`   | `/api/v1/admin/cases?limit=50`    | `Admin` | Listagem paginada de casos.       |
+| `PATCH` | `/api/v1/admin/cases/{id}/status` | `Admin` | Atualização do status de um caso. |
+
+O parâmetro `limit` da listagem administrativa aceita valores entre `1` e `100`, com valor padrão de `50`.
+
+## Desenvolvimento
+
+Utilize branches curtas e Pull Requests com escopo bem definido.
+
+### Commits
+
+O projeto utiliza Conventional Commits:
+
+```text
+feat: add case endpoint
+fix: validate jwt secret
+refactor: simplify case repository
+docs: update deployment guide
+```
+
+### Pull Requests
+
+Cada PR deve:
+
+* Descrever o problema e a solução.
+* Informar as principais alterações.
+* Descrever como validar a mudança.
+* Incluir testes quando aplicável.
+* Não conter credenciais ou dados sensíveis.
+* Manter escopo bem definido.
+* Passar por revisão antes do merge.
+
+### Code Review
+
+Durante a revisão, considere:
+
+* Regras de negócio.
+* Segurança.
+* Validação de entrada.
+* Tratamento de erros.
+* Exposição de dados.
+* Separação de responsabilidades.
+* Legibilidade e manutenibilidade.
+* Performance.
+* Cobertura de testes.
+* Compatibilidade com a arquitetura existente.
+
+## Boas práticas
+
+### DTOs
+
+Entidades de domínio não devem ser expostas diretamente pela API. Utilize DTOs para definir explicitamente os dados de entrada e saída.
+
+### Validação
+
+Dados recebidos pela API devem ser validados antes da execução das regras de negócio.
+
+### Tratamento de erros
+
+Respostas de erro devem utilizar códigos HTTP apropriados e não expor stack traces, credenciais ou detalhes internos.
 
 ### Responsabilidade única
 
-Classes e métodos devem possuir responsabilidades bem definidas.
-
-Evitar métodos extensos e classes que concentrem múltiplas responsabilidades.
+Classes e métodos devem possuir responsabilidades bem definidas. Evite métodos extensos, duplicação e abstrações desnecessárias.
 
 ### Dependências
 
-Novas dependências devem ser adicionadas somente quando houver necessidade técnica clara.
-
-Antes de adicionar um pacote, avaliar:
-
-* Manutenção do projeto.
-* Licença.
-* Segurança.
-* Comunidade.
-* Necessidade real no projeto.
-
-### Código
-
-Utilizar nomes descritivos e manter o código simples.
-
-Evitar:
-
-* Código duplicado.
-* Abstrações prematuras.
-* Comentários que apenas descrevem o código.
-* Métodos excessivamente complexos.
-* Configurações sensíveis no código-fonte.
+Novas dependências devem ser adicionadas somente quando houver necessidade técnica clara, considerando manutenção, segurança, licença e impacto no projeto.
 
 ## Testes
 
@@ -328,7 +310,9 @@ Priorizar:
 
 Os testes devem ser executados antes da abertura do Pull Request.
 
-## Checklist antes do PR
+## Checklist
+
+Antes de abrir um Pull Request:
 
 ```text
 [ ] Código compilando
@@ -340,11 +324,11 @@ Os testes devem ser executados antes da abertura do Pull Request.
 [ ] Dados sensíveis não expostos
 [ ] Conventional Commit utilizado
 [ ] Branch seguindo o padrão
-[ ] PR revisado antes do merge
+[ ] PR revisado
 ```
 
 ## Status
 
-Backend em desenvolvimento.
+**Em desenvolvimento.**
 
-Alterações na arquitetura, segurança ou contratos da API devem ser discutidas antes da implementação.
+Alterações que afetem contratos da API, arquitetura, segurança ou regras de negócio devem ser avaliadas antes da implementação.
