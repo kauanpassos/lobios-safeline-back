@@ -16,16 +16,13 @@ public static class LoginEndpoint
             IConfiguration configuration,
             CancellationToken cancellationToken) =>
         {
-            // 1. Verifica se o e-mail está na lista de administradores permitidos (Correção C1)
             var authorizedEmails = configuration.GetSection("AdminSettings:AuthorizedEmails").Get<string[]>() ?? Array.Empty<string>();
             
             if (!authorizedEmails.Contains(request.Email, StringComparer.OrdinalIgnoreCase))
             {
-                // Se não estiver na lista, bloqueamos antes mesmo de bater no Firebase
                 return Results.Forbid(); 
             }
 
-            // 2. Faz o login no Firebase repassando o CancellationToken
             var firebaseResult = await firebaseAuth.LoginAsync(request, cancellationToken);
 
             if (firebaseResult == null || string.IsNullOrEmpty(firebaseResult.LocalId))
@@ -33,18 +30,15 @@ public static class LoginEndpoint
                 return Results.Unauthorized();
             }
 
-            // 3. Monta o usuário da nossa aplicação
             var user = new User
             {
                 Id = firebaseResult.LocalId, 
                 Email = request.Email,
-                Role = "Admin" // Agora é 100% seguro conceder essa Role!
+                Role = "Admin"
             };
 
-            // 4. Gera o NOSSO token JWT assinado com a nossa chave secreta
             var customToken = tokenService.GenerateToken(user);
 
-            // 5. Retorna para o cliente
             return Results.Ok(new { Token = customToken });
         })
         .AllowAnonymous()

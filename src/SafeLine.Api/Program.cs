@@ -9,7 +9,6 @@ using FluentValidation;
 using Serilog;
 using Microsoft.AspNetCore.HttpOverrides;
 
-// ADICIONADO: Namespace dos Middlewares (Resolve A4)
 using SafeLine.Api.Middlewares; 
 
 using SafeLine.Api.Infrastructure.Firestore;
@@ -59,7 +58,6 @@ builder.Services.AddScoped<ITokenService, TokenService>();
 // Config Autenticação JWT
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
 
-// Correção A2: Proteção Crítica! Impede a API de rodar se não houver um segredo forte.
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
 {
     throw new InvalidOperationException("CRÍTICO: O segredo JWT não está configurado ou é muito fraco (mínimo 32 caracteres exigido).");
@@ -84,19 +82,16 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-// Criação da Política que exige a Role "Admin"
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy => 
         policy.RequireClaim(ClaimTypes.Role, "Admin"));
 });
 
-// Configuração para ler o IP Real atrás de Proxies/Cloudflare
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     
-    // Correção A1: Removemos os .Clear() perigosos e configuramos um limite seguro de saltos
     options.ForwardLimit = 1;
 });
 
@@ -122,10 +117,8 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
-// Correção A4: TRATAMENTO GLOBAL DE EXCEÇÕES SEMPRE PRIMEIRO NO PIPELINE!
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
-// LER IP REAL NO PIPELINE!
 app.UseForwardedHeaders();
 
 // Pipeline de Requisições
