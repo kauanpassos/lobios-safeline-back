@@ -16,10 +16,9 @@ using SafeLine.Api.Infrastructure.Firestore.Repositories;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 
-// Ajuste crítico de Namespaces:
 using SafeLine.Api.Features.Auth.Login;
-using SafeLine.Api.Features.Authentication; // Onde FirebaseAuthService provavelmente está
-using SafeLine.Api.Features.Authentication.Register; // Onde o RegisterEndpoint original está
+using SafeLine.Api.Features.Authentication;
+using SafeLine.Api.Features.Authentication.Register;
 using SafeLine.Api.Features.Cases.CreateCase;
 using SafeLine.Api.Features.Cases.GetCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
@@ -28,7 +27,7 @@ using SafeLine.Api.Features.Cases.ChangeStatus;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Config do Serilog
+// Configuração do Serilog
 builder.Host.UseSerilog((context, configuration) =>
     configuration.WriteTo.Console().Enrich.FromLogContext());
 
@@ -36,7 +35,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCaseValidator>();
 
-// Config do CORS
+// Configuração do CORS
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
@@ -53,12 +52,12 @@ builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<Firestore
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 
-// Injeção de Serviços Externos e Segurança
+// Serviços externos e dependências de segurança
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>(); 
 
-// Config Autenticação JWT
+// Configuração da autenticação JWT
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
 
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
@@ -97,7 +96,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardLimit = 1;
 });
 
-// Config do Rate Limit
+// Configuração do limite de requisições
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -135,14 +134,14 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Health Check
+// Verificação de saúde
 app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running securely." }));
 
-// Rotas de Autenticação
+// Rotas de autenticação
 app.MapRegisterEndpoint();
 app.MapLoginEndpoint();
 
-// Rotas de Casos
+// Rotas de casos
 app.MapCreateCaseEndpoint();
 app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();

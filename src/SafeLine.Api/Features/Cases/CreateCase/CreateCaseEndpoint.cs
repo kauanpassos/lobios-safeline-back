@@ -8,7 +8,7 @@ using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.CreateCase;
 
-// DTO de Entrada
+// DTO de entrada
 public record CreateCaseRequest(
     string CategoryId, 
     string Content, 
@@ -17,7 +17,7 @@ public record CreateCaseRequest(
     string? Description = null
 );
 
-// Validador de Segurança e Regras de Negócio
+// Validador de segurança e regras de negócio
 public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
 {
     public CreateCaseValidator()
@@ -35,10 +35,10 @@ public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
     }
 }
 
-// DTO de Saída (O que vamos devolver ao frontend)
+// DTO de saída retornado ao frontend
 public record CreateCaseResponse(string Protocol, string Message);
 
-// O Endpoint e a Lógica
+// Endpoint e lógica de orquestração
 public static class CreateCaseEndpoint
 {
     public static void MapCreateCaseEndpoint(this IEndpointRouteBuilder app)
@@ -52,30 +52,30 @@ public static class CreateCaseEndpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            // Valida a requisição antes de tudo (Tamanho, campos vazios, etc)
+            // Valida a requisição antes de processá-la.
             var validationResult = await validator.ValidateAsync(request, cancellationToken);
             if (!validationResult.IsValid)
             {
                 return Results.ValidationProblem(validationResult.ToDictionary());
             }
 
-            // Valida se o usuário é humano na Cloudflare
+            // Verifica o desafio humano com a Cloudflare.
             var isHuman = await turnstileService.VerifyTokenAsync(request.TurnstileToken, cancellationToken);
             if (!isHuman)
             {
                 return Results.BadRequest(new { Message = "Falha na validação de segurança anti-bot." });
             }
 
-            // Captura o UserId se o usuário estiver logado no momento do envio
+            // Lê o identificador do usuário quando a requisição está autenticada.
             var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
                       ?? httpContext.User.FindFirst("sub")?.Value 
                       ?? httpContext.User.FindFirst("userId")?.Value;
 
-            // Gera o Protocolo Público e o Hash Criptografado
+            // Gera o protocolo público e seu hash criptográfico.
             var rawProtocol = ProtocolGenerator.Generate();
             var protocolHash = HashHelper.ComputeSha256(rawProtocol);
 
-            // Oculta o horário exato para proteger anonimato/janela temporal
+            // Oculta o horário exato para proteger o anonimato.
             var timeWindow = GetTimeWindow(DateTimeOffset.UtcNow);
             var createdAtWindow = $"{DateTimeOffset.UtcNow:dd/MM/yyyy} - {timeWindow}";
 
@@ -90,25 +90,25 @@ public static class CreateCaseEndpoint
                 CreatedAtWindow = createdAtWindow,
                 Status = "Nova",
                 Priority = "Média",
-                UserId = userId, // Atribui ID do usuário se logado, ou permanece nulo se anônimo
+                UserId = userId, // Mantém nulo para denúncias anônimas.
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
             };
 
-            // Efetua a persistência no Firestore
+            // Persiste a denúncia no Firestore.
             await repository.AddAsync(newCase, cancellationToken);
 
-            // Retorna o protocolo em texto limpo para o usuário
+            // Retorna o protocolo em texto simples ao usuário.
             return Results.Ok(new CreateCaseResponse(
                 rawProtocol,
                 "Denúncia registrada. Guarde este protocolo com segurança, não há como recuperá-lo em caso de perda."
             ));
         })
-        .RequireRateLimiting("StrictPublicPolicy") // IP em memória/proteção contra abuso
+        .RequireRateLimiting("StrictPublicPolicy") // Proteção em memória contra abuso por IP.
         .WithTags("Cases");
     }
 
-    // Método auxiliar para não gravar a hora exata na interface do RH
+    // Evita expor o horário exato nas visões administrativas.
     private static string GetTimeWindow(DateTimeOffset time)
     {
         var hour = time.ToOffset(TimeSpan.FromHours(-3)).Hour;
