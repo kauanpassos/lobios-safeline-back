@@ -1,4 +1,4 @@
-using SafeLine.Api.Domain;
+using SafeLine.Api.Domain.Entities;
 
 namespace SafeLine.Api.Infrastructure.Security;
 

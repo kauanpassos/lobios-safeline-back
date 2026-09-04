@@ -1,5 +1,5 @@
 using Google.Cloud.Firestore;
-using SafeLine.Api.Domain;
+using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Infrastructure.Firestore.Repositories;
@@ -22,6 +22,16 @@ public class CaseRepository : ICaseRepository
         await document.SetAsync(newCase, cancellationToken: cancellationToken);
     }
 
+    public async Task<Case?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var document = _firestoreDb.Collection(CollectionName).Document(id);
+        var snapshot = await document.GetSnapshotAsync(cancellationToken);
+
+        if (!snapshot.Exists) return null;
+
+        return snapshot.ConvertTo<Case>();
+    }
+
     public async Task<Case?> GetByProtocolHashAsync(string protocolHash, CancellationToken cancellationToken)
     {
         var collection = _firestoreDb.Collection(CollectionName);
@@ -34,6 +44,18 @@ public class CaseRepository : ICaseRepository
         return snapshot.Documents[0].ConvertTo<Case>();
     }
 
+    public async Task<List<Case>> GetByUserIdAsync(string userId, CancellationToken cancellationToken = default)
+    {
+        var collection = _firestoreDb.Collection(CollectionName);
+        var query = collection.WhereEqualTo("UserId", userId);
+        var snapshot = await query.GetSnapshotAsync(cancellationToken);
+
+        return snapshot.Documents
+            .Select(doc => doc.ConvertTo<Case>())
+            .OrderByDescending(c => c.CreatedAt)
+            .ToList();
+    }
+
     public async Task<List<Case>> GetAllAsync(int limit = 50, CancellationToken cancellationToken = default)
     {
         if (limit is < 1 or > 100)
@@ -44,7 +66,7 @@ public class CaseRepository : ICaseRepository
         var collection = _firestoreDb.Collection(CollectionName);
 
         var snapshot = await collection
-            .OrderByDescending("CreatedAt") 
+            .OrderByDescending("CreatedAt")
             .Limit(limit)
             .GetSnapshotAsync(cancellationToken);
 
@@ -63,5 +85,12 @@ public class CaseRepository : ICaseRepository
         };
 
         await document.UpdateAsync(updates, cancellationToken: cancellationToken);
+    }
+
+    public async Task UpdateAsync(Case caseItem, CancellationToken cancellationToken = default)
+    {
+        var document = _firestoreDb.Collection(CollectionName).Document(caseItem.Id);
+        caseItem.UpdatedAt = DateTime.UtcNow;
+        await document.SetAsync(caseItem, SetOptions.Overwrite, cancellationToken: cancellationToken);
     }
 }

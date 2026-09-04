@@ -13,20 +13,34 @@ public class FirestoreProvider
         var projectId = configuration["Firebase:ProjectId"]
             ?? throw new InvalidOperationException("Firebase:ProjectId não configurado.");
 
-        // Resolve credenciais via variável de ambiente (Render)
         var gcpJson = Environment.GetEnvironmentVariable("GCP_CREDENTIALS");
+        var configuredCredentialPath = Environment.GetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS");
         GoogleCredential credential;
 
         if (!string.IsNullOrWhiteSpace(gcpJson))
         {
-            var tempKeyFilePath = Path.Combine(Path.GetTempPath(), "gcp-key.json");
-            File.WriteAllText(tempKeyFilePath, gcpJson);
-            Environment.SetEnvironmentVariable("GOOGLE_APPLICATION_CREDENTIALS", tempKeyFilePath);
+            credential = Google.Apis.Auth.OAuth2.CredentialFactory
+                .FromJson<Google.Apis.Auth.OAuth2.ServiceAccountCredential>(gcpJson)
+                .ToGoogleCredential();
+        }
+        else if (!string.IsNullOrWhiteSpace(configuredCredentialPath) && File.Exists(configuredCredentialPath))
+        {
+            credential = Google.Apis.Auth.OAuth2.CredentialFactory
+                .FromFile<Google.Apis.Auth.OAuth2.ServiceAccountCredential>(configuredCredentialPath)
+                .ToGoogleCredential();
+        }
+        else
+        {
+            var localCredentialPath = Path.GetFullPath(
+                Path.Combine(environment.ContentRootPath, "..", "..", "firebase-credentials.json"));
+
+            credential = File.Exists(localCredentialPath)
+                ? Google.Apis.Auth.OAuth2.CredentialFactory
+                    .FromFile<Google.Apis.Auth.OAuth2.ServiceAccountCredential>(localCredentialPath)
+                    .ToGoogleCredential()
+                : GoogleCredential.GetApplicationDefault();
         }
 
-        credential = GoogleCredential.GetApplicationDefault();
-
-        // Evita erro de inicialização duplicada do Firebase App
         if (FirebaseApp.DefaultInstance == null)
         {
             FirebaseApp.Create(new AppOptions
