@@ -1,0 +1,46 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Mvc;
+using SafeLine.Api.Infrastructure.Interfaces;
+
+namespace SafeLine.Api.Features.Cases.GetMyCases;
+
+public static class GetMyCasesEndpoint
+{
+    public static void MapGetMyCasesEndpoint(this IEndpointRouteBuilder app)
+    {
+        app.MapGet("/api/v1/cases/my", async (
+            [FromServices] ICaseRepository repository,
+            HttpContext httpContext,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
+                      ?? httpContext.User.FindFirst("sub")?.Value 
+                      ?? httpContext.User.FindFirst("userId")?.Value;
+
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var cases = await repository.GetByUserIdAsync(userId, cancellationToken);
+
+            var response = cases.Select(c => new
+            {
+                c.Id,
+                c.CategoryId,
+                c.Category,
+                c.Content,
+                c.Description,
+                c.Status,
+                c.Priority,
+                c.CreatedAtWindow,
+                c.CreatedAt
+            });
+
+            return Results.Ok(response);
+        })
+        .WithName("GetMyCases")
+        .WithTags("Cases")
+        .RequireAuthorization();
+    }
+}

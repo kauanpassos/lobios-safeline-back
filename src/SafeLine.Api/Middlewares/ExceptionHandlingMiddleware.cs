@@ -28,6 +28,21 @@ public sealed class ExceptionHandlingMiddleware
 				context.Response.StatusCode = 499;
 			}
 		}
+		catch (BadHttpRequestException)
+		{
+			if (!context.Response.HasStarted)
+			{
+				context.Response.StatusCode = StatusCodes.Status400BadRequest;
+				context.Response.ContentType = "application/problem+json";
+				await context.Response.WriteAsJsonAsync(new ProblemDetails
+				{
+					Status = StatusCodes.Status400BadRequest,
+					Title = "Requisição inválida.",
+					Detail = "O corpo da requisição não possui um formato JSON válido.",
+					Instance = context.Request.Path
+				}, cancellationToken: CancellationToken.None);
+			}
+		}
 		catch (Exception exception)
 		{
 			_logger.LogError(

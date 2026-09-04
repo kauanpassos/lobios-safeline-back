@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using FluentValidation;
-using SafeLine.Api.Domain;
+using Microsoft.AspNetCore.Mvc;
+using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Shared;
@@ -7,7 +9,13 @@ using SafeLine.Api.Shared;
 namespace SafeLine.Api.Features.Cases.CreateCase;
 
 // DTO de Entrada
-public record CreateCaseRequest(string CategoryId, string Content, string TurnstileToken);
+public record CreateCaseRequest(
+    string CategoryId, 
+    string Content, 
+    string TurnstileToken,
+    string? Category = null,
+    string? Description = null
+);
 
 // Validador de Segurança e Regras de Negócio
 public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
@@ -37,10 +45,11 @@ public static class CreateCaseEndpoint
     {
         // Rota POST
         app.MapPost("/api/v1/cases", async (
-            CreateCaseRequest request,
-            IValidator<CreateCaseRequest> validator,
-            ITurnstileService turnstileService,
-            ICaseRepository repository,
+            [FromBody] CreateCaseRequest request,
+            [FromServices] IValidator<CreateCaseRequest> validator,
+            [FromServices] ITurnstileService turnstileService,
+            [FromServices] ICaseRepository repository,
+            HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
             // Valida a requisição antes de tudo (Tamanho, campos vazios, etc)
@@ -57,32 +66,45 @@ public static class CreateCaseEndpoint
                 return Results.BadRequest(new { Message = "Falha na validação de segurança anti-bot." });
             }
 
+            // Captura o UserId se o usuário estiver logado no momento do envio
+            var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
+                      ?? httpContext.User.FindFirst("sub")?.Value 
+                      ?? httpContext.User.FindFirst("userId")?.Value;
+
             // Gera o Protocolo Público e o Hash Criptografado
             var rawProtocol = ProtocolGenerator.Generate();
             var protocolHash = HashHelper.ComputeSha256(rawProtocol);
 
-            // Oculta o horário para evitar a identificação de tempo
+            // Oculta o horário exato para proteger anonimato/janela temporal
             var timeWindow = GetTimeWindow(DateTimeOffset.UtcNow);
             var createdAtWindow = $"{DateTimeOffset.UtcNow:dd/MM/yyyy} - {timeWindow}";
 
             var newCase = new Case
             {
+                Id = Guid.NewGuid().ToString(),
                 CategoryId = request.CategoryId,
+                Category = !string.IsNullOrWhiteSpace(request.Category) ? request.Category : request.CategoryId,
                 Content = request.Content,
+                Description = !string.IsNullOrWhiteSpace(request.Description) ? request.Description : request.Content,
                 PublicProtocolHash = protocolHash,
-                CreatedAtWindow = createdAtWindow
+                CreatedAtWindow = createdAtWindow,
+                Status = "Nova",
+                Priority = "Média",
+                UserId = userId, // Atribui ID do usuário se logado, ou permanece nulo se anônimo
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
             };
 
-            // Efetua a persistência real no Firestore
+            // Efetua a persistência no Firestore
             await repository.AddAsync(newCase, cancellationToken);
 
-            // Retorna o protocolo em texto limpo para o usuário, mas armazena apenas o hash no banco
+            // Retorna o protocolo em texto limpo para o usuário
             return Results.Ok(new CreateCaseResponse(
                 rawProtocol,
                 "Denúncia registrada. Guarde este protocolo com segurança, não há como recuperá-lo em caso de perda."
             ));
         })
-        .RequireRateLimiting("StrictPublicPolicy") //IP em memória/proteção contra abuso
+        .RequireRateLimiting("StrictPublicPolicy") // IP em memória/proteção contra abuso
         .WithTags("Cases");
     }
 

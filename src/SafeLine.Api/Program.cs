@@ -16,11 +16,13 @@ using SafeLine.Api.Infrastructure.Firestore.Repositories;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 
-using SafeLine.Api.Features.Authentication;
-using SafeLine.Api.Features.Authentication.Login;
-using SafeLine.Api.Features.Authentication.Register;
+// Ajuste crítico de Namespaces:
+using SafeLine.Api.Features.Auth.Login;
+using SafeLine.Api.Features.Authentication; // Onde FirebaseAuthService provavelmente está
+using SafeLine.Api.Features.Authentication.Register; // Onde o RegisterEndpoint original está
 using SafeLine.Api.Features.Cases.CreateCase;
 using SafeLine.Api.Features.Cases.GetCase;
+using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
 
@@ -39,7 +41,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173")
+        policy.WithOrigins("http://localhost:5173", "https://safeline-lobios.web.app")
               .AllowAnyMethod()
               .AllowAnyHeader();
     });
@@ -49,6 +51,7 @@ builder.Services.AddCors(options =>
 builder.Services.AddSingleton<FirestoreProvider>();
 builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 
 // Injeção de Serviços Externos e Segurança
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
@@ -91,7 +94,6 @@ builder.Services.AddAuthorization(options =>
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {
     options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    
     options.ForwardLimit = 1;
 });
 
@@ -121,7 +123,6 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseForwardedHeaders();
 
-// Pipeline de Requisições
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -143,6 +144,7 @@ app.MapLoginEndpoint();
 
 // Rotas de Casos
 app.MapCreateCaseEndpoint();
+app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();

@@ -450,3 +450,4 @@ gcp-key.json
 service-account*.json
 appsettings.Local.json
 appsettings.*.local.json
+appsettings.Development.json

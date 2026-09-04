@@ -2,7 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
-using SafeLine.Api.Domain;
+using SafeLine.Api.Domain.Entities;
 
 namespace SafeLine.Api.Infrastructure.Security;
 
