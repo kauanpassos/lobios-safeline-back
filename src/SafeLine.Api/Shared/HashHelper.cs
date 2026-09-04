@@ -7,10 +7,10 @@ public static class HashHelper
 {
     public static string ComputeSha256(string rawData)
     {
-        // Converte o texto para array e aplica o Hash
+        // Converte a entrada em bytes e calcula o hash.
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(rawData));
 
-        // Retorna a string hexadecimal
+        // Retorna a representação hexadecimal.
         return Convert.ToHexString(bytes).ToLower();
     }
 }

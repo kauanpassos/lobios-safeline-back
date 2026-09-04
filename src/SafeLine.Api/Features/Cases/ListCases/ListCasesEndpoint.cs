@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace SafeLine.Api.Features.Cases.ListCases;
 
-// DTO para o RH
+// DTO de resposta administrativa
 public record AdminCaseResponse(string Id, string CategoryId, string Content, string Status, string CreatedAtWindow);
 
 public static class ListCasesEndpoint
@@ -24,7 +24,7 @@ public static class ListCasesEndpoint
 
             var cases = await repository.GetAllAsync(pageSize, cancellationToken);
 
-            // Mapeia para o DTO de saída do RH
+            // Mapeia as entidades para o DTO de resposta administrativa.
             var response = cases.Select(c => new AdminCaseResponse(
                 c.Id,
                 c.CategoryId,
@@ -35,7 +35,7 @@ public static class ListCasesEndpoint
 
             return Results.Ok(response);
         })
-        .RequireAuthorization("AdminOnly") // <- Blindagem ativada!
+        .RequireAuthorization("AdminOnly")
         .WithTags("Cases");
     }
 }

@@ -23,7 +23,7 @@ public class Case
     [FirestoreProperty]
     public string PublicProtocolHash { get; set; } = string.Empty;
 
-    // Status inicial padrão (ex: Nova, Recebido, Em análise, Resolvido)
+    // Status inicial padrão (por exemplo: Nova, Recebido, Em análise, Resolvido).
     [FirestoreProperty]
     public string Status { get; set; } = "Nova";
 
@@ -34,7 +34,7 @@ public class Case
     public string CreatedAtWindow { get; set; } = string.Empty;
 
     /// <summary>
-    /// Identificador do usuário proprietário do caso (quando não for anônimo).
+    /// Identificador do proprietário do caso quando a denúncia não é anônima.
     /// </summary>
     [FirestoreProperty]
     public string? UserId { get; set; }
