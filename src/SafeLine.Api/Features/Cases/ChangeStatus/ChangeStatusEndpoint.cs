@@ -14,7 +14,16 @@ public static class ChangeStatusEndpoint
             ICaseRepository repository,
             CancellationToken cancellationToken) =>
         {
-            var validStatuses = new[] { "Nova", "Em Análise", "Concluída", "Deletar" };
+            // Atualizado para o novo contrato de status do domínio
+            var validStatuses = new[] { 
+                "Recebido", 
+                "Em análise", 
+                "Em investigação", 
+                "Aguardando informações", 
+                "Resolvido", 
+                "Encerrado" 
+            };
+            
             if (!validStatuses.Contains(request.NewStatus))
             {
                 return Results.BadRequest(new { Message = "Status inválido." });
