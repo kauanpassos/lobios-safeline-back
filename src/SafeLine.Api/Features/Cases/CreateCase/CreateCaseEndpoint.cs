@@ -88,7 +88,7 @@ public static class CreateCaseEndpoint
                 Description = !string.IsNullOrWhiteSpace(request.Description) ? request.Description : request.Content,
                 PublicProtocolHash = protocolHash,
                 CreatedAtWindow = createdAtWindow,
-                Status = "Nova",
+                Status = "Recebido", // <-- Atualizado aqui de "Nova" para "Recebido"
                 Priority = "Média",
                 UserId = userId, // Mantém nulo para denúncias anônimas.
                 CreatedAt = DateTime.UtcNow,
