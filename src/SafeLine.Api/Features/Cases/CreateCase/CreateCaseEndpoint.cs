@@ -87,6 +87,7 @@ public static class CreateCaseEndpoint
                 Content = request.Content,
                 Description = !string.IsNullOrWhiteSpace(request.Description) ? request.Description : request.Content,
                 PublicProtocolHash = protocolHash,
+                Protocol = rawProtocol,
                 CreatedAtWindow = createdAtWindow,
                 Status = "Recebido", // <-- Atualizado aqui de "Nova" para "Recebido"
                 Priority = "Média",

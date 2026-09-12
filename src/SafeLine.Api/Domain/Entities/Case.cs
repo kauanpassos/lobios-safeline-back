@@ -23,6 +23,9 @@ public class Case
     [FirestoreProperty]
     public string PublicProtocolHash { get; set; } = string.Empty;
 
+    [FirestoreProperty]
+    public string Protocol { get; set; } = string.Empty;
+
     // Status inicial padrão (por exemplo: Nova, Recebido, Em análise, Resolvido).
     [FirestoreProperty]
     public string Status { get; set; } = "Nova";

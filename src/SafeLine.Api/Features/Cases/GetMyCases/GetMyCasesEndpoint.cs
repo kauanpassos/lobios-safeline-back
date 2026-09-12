@@ -27,6 +27,7 @@ public static class GetMyCasesEndpoint
             var response = cases.Select(c => new
             {
                 c.Id,
+                c.Protocol,
                 c.CategoryId,
                 c.Category,
                 c.Content,
