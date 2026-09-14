@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.Extensions.Logging;
 using SafeLine.Api.Features.Authentication;
 using SafeLine.Api.Infrastructure.Interfaces;
 
@@ -16,9 +17,12 @@ public static class ChangePasswordEndpoint
             HttpContext httpContext,
             IUserRepository userRepository,
             FirebaseAuthService authService,
-            ILogger logger,
+            ILoggerFactory loggerFactory, // CORREÇÃO: Usando ILoggerFactory para evitar falha de injeção
             CancellationToken cancellationToken) =>
         {
+            // CORREÇÃO: Criando a instância do logger manualmente
+            var logger = loggerFactory.CreateLogger("ChangePasswordEndpoint");
+
             var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
             if (string.IsNullOrEmpty(userId))
             {
