@@ -40,6 +40,20 @@ public class FirebaseAuthService
         return await SendAuthRequestAsync(url, payload, cancellationToken);
     }
 
+    public async Task ChangePasswordAsync(string email, string currentPassword, string newPassword, CancellationToken cancellationToken = default)
+    {
+        var auth = await LoginAsync(new LoginRequest(email, currentPassword), cancellationToken);
+        var url = $"https://identitytoolkit.googleapis.com/v1/accounts:update?key={_apiKey}";
+        var payload = new
+        {
+            idToken = auth.Token,
+            password = newPassword,
+            returnSecureToken = false
+        };
+
+        await SendAuthRequestAsync(url, payload, cancellationToken);
+    }
+
     private async Task<AuthResponse> SendAuthRequestAsync(string url, object payload, CancellationToken cancellationToken)
     {
         var jsonContent = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");

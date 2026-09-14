@@ -17,6 +17,7 @@ using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 
 using SafeLine.Api.Features.Auth.Login;
+using SafeLine.Api.Features.Auth.ChangePassword;
 using SafeLine.Api.Features.Authentication;
 using SafeLine.Api.Features.Authentication.Register;
 using SafeLine.Api.Features.Cases.CreateCase;
@@ -24,6 +25,7 @@ using SafeLine.Api.Features.Cases.GetCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
+using SafeLine.Api.Features.Messages.GetMessages;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -140,12 +142,14 @@ app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running s
 // Rotas de autenticação
 app.MapRegisterEndpoint();
 app.MapLoginEndpoint();
+app.MapChangePasswordEndpoint();
 
-// Rotas de casos
+// Rotas de casos e mensagens
 app.MapCreateCaseEndpoint();
 app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
+app.MapGetMessagesEndpoint();
 
 app.Run();
