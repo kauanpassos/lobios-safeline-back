@@ -22,7 +22,9 @@ public static class GetMyCasesEndpoint
                 return Results.Unauthorized();
             }
 
+            Console.WriteLine($"[GetMyCases] Buscando casos para userId: {userId}");
             var cases = await repository.GetByUserIdAsync(userId, cancellationToken);
+            Console.WriteLine($"[GetMyCases] Casos encontrados: {cases.Count}");
 
             var response = cases.Select(c => new
             {
@@ -33,7 +35,6 @@ public static class GetMyCasesEndpoint
                 c.Content,
                 c.Description,
                 c.Status,
-                c.CreatedAtWindow,
                 c.CreatedAt
             });
 
