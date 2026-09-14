@@ -33,7 +33,6 @@ public static class GetMyCasesEndpoint
                 c.Content,
                 c.Description,
                 c.Status,
-                c.Priority,
                 c.CreatedAtWindow,
                 c.CreatedAt
             });
