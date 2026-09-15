@@ -26,6 +26,7 @@ using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
 using SafeLine.Api.Features.Messages.GetMessages;
+using SafeLine.Api.Features.Messages.CreateMessage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -53,6 +54,7 @@ builder.Services.AddSingleton<FirestoreProvider>();
 builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 
 // Serviços externos e dependências de segurança
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
@@ -151,5 +153,6 @@ app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
 app.MapGetMessagesEndpoint();
+app.MapCreateMessageEndpoint();
 
 app.Run();

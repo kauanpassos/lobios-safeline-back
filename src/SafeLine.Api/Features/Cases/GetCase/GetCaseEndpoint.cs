@@ -1,41 +1,58 @@
-using SafeLine.Api.Shared;
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
-
-// DTO de saída
-public record GetCaseResponse(string Status, string CategoryId, string CreatedAtWindow);
 
 public static class GetCaseEndpoint
 {
     public static void MapGetCaseEndpoint(this IEndpointRouteBuilder app)
     {
-        // Rota GET (por exemplo: /api/v1/cases/K9X-2BW).
-        app.MapGet("/api/v1/cases/{protocol}", async (
-            string protocol,
-            ICaseRepository repository,
+        app.MapGet("/api/v1/cases/{id}", [Authorize] async (
+            string id,
+            [FromServices] ICaseRepository repository,
+            HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            // Calcula o hash do protocolo informado pelo usuário.
-            var protocolHash = HashHelper.ComputeSha256(protocol);
+            // Identifica quem está fazendo a requisição
+            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                      ?? httpContext.User.FindFirstValue("sub")
+                      ?? httpContext.User.FindFirstValue("userId");
 
-            // Consulta o banco de dados usando o hash.
-            var caseItem = await repository.GetByProtocolHashAsync(protocolHash, cancellationToken);
+            var userRole = httpContext.User.FindFirstValue(ClaimTypes.Role);
 
-            // Retorna 404 quando o caso não é encontrado.
-            if (caseItem is null)
+            if (string.IsNullOrEmpty(userId))
             {
-                return Results.NotFound(new { Message = "Protocolo inválido ou não encontrado." });
+                return Results.Unauthorized();
             }
 
-            // Retorna a resposta mapeada e segura.
-            return Results.Ok(new GetCaseResponse(
-                caseItem.Status,
+            // Busca o caso no banco
+            var caseItem = await repository.GetByIdAsync(id, cancellationToken);
+            if (caseItem == null)
+            {
+                return Results.NotFound(new { error = "Denúncia não encontrada." });
+            }
+            if (userRole != "Admin" && caseItem.UserId != userId)
+            {
+                return Results.Json(new { error = "Acesso negado a esta denúncia." }, statusCode: 403);
+            }
+
+            var response = new
+            {
+                caseItem.Id,
                 caseItem.CategoryId,
-                caseItem.CreatedAtWindow
-            ));
+                caseItem.Category,
+                caseItem.Content,
+                caseItem.Description,
+                caseItem.Status,
+                caseItem.CreatedAt
+            };
+
+            return Results.Ok(response);
         })
-        .RequireRateLimiting("StrictPublicPolicy") // Protege contra bots que tentam adivinhar protocolos.
-        .WithTags("Cases");
+        .WithName("GetCase")
+        .WithTags("Cases")
+        .RequireAuthorization();
     }
 }

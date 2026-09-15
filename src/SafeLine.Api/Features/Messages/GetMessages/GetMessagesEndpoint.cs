@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
 
@@ -10,6 +11,7 @@ public static class GetMessagesEndpoint
     {
         app.MapGet("/api/v1/cases/{caseId}/messages", async (
             string caseId,
+            [FromServices] IMessageRepository messageRepository,
             [FromServices] ICaseRepository caseRepository,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
@@ -21,15 +23,14 @@ public static class GetMessagesEndpoint
             var userRole = httpContext.User.FindFirstValue(ClaimTypes.Role);
 
             var caseItem = await caseRepository.GetByIdAsync(caseId, cancellationToken);
-            if (caseItem == null) 
-                return Results.NotFound();
+            if (caseItem == null)
+                return Results.NotFound(new { error = "Denúncia não encontrada." });
 
             if (userRole != "Admin" && caseItem.UserId != userId)
-            {
-                return Results.Json(new { error = "Acesso negado a este histórico de mensagens." }, statusCode: 403);
-            }
+                return Results.Forbid();
 
-            return Results.Ok(new { message = "Acesso liberado. Nenhuma mensagem encontrada ainda." });
+            var messages = await messageRepository.GetByCaseIdAsync(caseId, cancellationToken);
+            return Results.Ok(messages);
         })
         .WithName("GetMessages")
         .WithTags("Messages")
