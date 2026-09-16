@@ -18,6 +18,9 @@ public class User
     public string? Name { get; set; }
 
     [FirestoreProperty]
+    public string? Department { get; set; }
+
+    [FirestoreProperty]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     [FirestoreProperty]
