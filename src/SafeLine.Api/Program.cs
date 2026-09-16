@@ -27,6 +27,7 @@ using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
+using SafeLine.Api.Features.Users.GetMe;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -154,5 +155,6 @@ app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
+app.MapGetMeEndpoint();
 
 app.Run();
