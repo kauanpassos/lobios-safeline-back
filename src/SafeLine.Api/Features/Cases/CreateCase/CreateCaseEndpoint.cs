@@ -11,10 +11,11 @@ namespace SafeLine.Api.Features.Cases.CreateCase;
 // DTO de entrada
 public record CreateCaseRequest(
     string CategoryId, 
-    string Content, 
+    string Title,
+    string Description, 
     string TurnstileToken,
-    string? Category = null,
-    string? Description = null
+    string Priority = "Média",
+    string? Category = null
 );
 
 // Validador de segurança e regras de negócio
@@ -25,7 +26,11 @@ public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
         RuleFor(x => x.CategoryId)
             .NotEmpty().WithMessage("A categoria é obrigatória.");
 
-        RuleFor(x => x.Content)
+        RuleFor(x => x.Title)
+            .NotEmpty().WithMessage("O assunto não pode estar vazio.")
+            .MaximumLength(150).WithMessage("O assunto excedeu o limite máximo de 150 caracteres.");
+
+        RuleFor(x => x.Description)
             .NotEmpty().WithMessage("O relato não pode estar vazio.")
             .MinimumLength(10).WithMessage("O relato deve ter pelo menos 10 caracteres para ser compreensível.")
             .MaximumLength(5000).WithMessage("O relato excedeu o limite máximo de 5000 caracteres.");
@@ -84,13 +89,14 @@ public static class CreateCaseEndpoint
                 Id = Guid.NewGuid().ToString(),
                 CategoryId = request.CategoryId,
                 Category = !string.IsNullOrWhiteSpace(request.Category) ? request.Category : request.CategoryId,
-                Content = request.Content,
-                Description = !string.IsNullOrWhiteSpace(request.Description) ? request.Description : request.Content,
+                Title = request.Title,
+                Content = request.Title, // Keep for backwards compatibility
+                Description = request.Description,
                 PublicProtocolHash = protocolHash,
                 Protocol = rawProtocol,
                 CreatedAtWindow = createdAtWindow,
-                Status = "Recebido", // <-- Atualizado aqui de "Nova" para "Recebido"
-                Priority = "Média",
+                Status = "Recebido",
+                Priority = string.IsNullOrWhiteSpace(request.Priority) ? "Média" : request.Priority,
                 UserId = userId, // Mantém nulo para denúncias anônimas.
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
