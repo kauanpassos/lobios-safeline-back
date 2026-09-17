@@ -47,7 +47,7 @@ public class CaseRepository : ICaseRepository
     public async Task<List<Case>> GetByUserIdAsync(string userId, CancellationToken cancellationToken = default)
     {
         var collection = _firestoreDb.Collection(CollectionName);
-        var query = collection.WhereEqualTo("UserId", userId);
+        var query = collection.WhereEqualTo("UserId", userId).Limit(50);
         var snapshot = await query.GetSnapshotAsync(cancellationToken);
 
         return snapshot.Documents
