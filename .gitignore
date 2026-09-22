@@ -446,8 +446,15 @@ FodyWeavers.xsd
 
 # Security, Credentials & Local Environment Secrets
 firebase-credentials.json
+firebase-*.json
 gcp-key.json
 service-account*.json
+*.pem
+*.pfx
+*.key
 appsettings.Local.json
 appsettings.*.local.json
 appsettings.Development.json
+.env
+.env.*
+

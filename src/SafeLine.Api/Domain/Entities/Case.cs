@@ -29,7 +29,6 @@ public class Case
     [FirestoreProperty]
     public string Protocol { get; set; } = string.Empty;
 
-    // Status inicial padrão (por exemplo: Nova, Recebido, Em análise, Resolvido).
     [FirestoreProperty]
     public string Status { get; set; } = "Nova";
 
@@ -39,13 +38,12 @@ public class Case
     [FirestoreProperty]
     public string CreatedAtWindow { get; set; } = string.Empty;
 
-    /// <summary>
-    /// Identificador do proprietário do caso quando a denúncia não é anônima.
-    /// </summary>
     [FirestoreProperty]
     public string? UserId { get; set; }
 
-    // Datas de auditoria
+    [FirestoreProperty]
+    public List<string> AssignedUserIds { get; set; } = new();
+
     [FirestoreProperty]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

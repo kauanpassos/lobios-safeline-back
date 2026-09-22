@@ -1,4 +1,5 @@
 using SafeLine.Api.Infrastructure.Interfaces;
+using System.Security.Claims;
 
 namespace SafeLine.Api.Features.Cases.ChangeStatus;
 
@@ -11,10 +12,10 @@ public static class ChangeStatusEndpoint
         app.MapPatch("/api/v1/admin/cases/{id}/status", async (
             string id,
             ChangeStatusRequest request,
+            HttpContext httpContext,
             ICaseRepository repository,
             CancellationToken cancellationToken) =>
         {
-            // Atualizado para o novo contrato de status do domínio
             var validStatuses = new[] { 
                 "Recebido", 
                 "Em análise", 
@@ -31,7 +32,19 @@ public static class ChangeStatusEndpoint
 
             try
             {
-                await repository.UpdateStatusAsync(id, request.NewStatus, cancellationToken);
+                var existingCase = await repository.GetByIdAsync(id, cancellationToken);
+                if (existingCase == null)
+                {
+                    return Results.NotFound(new { Message = "Caso não encontrado." });
+                }
+
+                var changedByUserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                await repository.UpdateStatusAsync(
+                    id,
+                    existingCase.Status,
+                    request.NewStatus,
+                    changedByUserId,
+                    cancellationToken);
                 return Results.NoContent();
             }
             catch (Grpc.Core.RpcException ex) when (ex.StatusCode == Grpc.Core.StatusCode.NotFound)

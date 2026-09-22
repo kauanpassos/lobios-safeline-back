@@ -17,11 +17,17 @@ public class TokenService : ITokenService
 
     public string GenerateToken(User user)
     {
-        var secret = _configuration["JwtSettings:Secret"];
-        var issuer = _configuration["JwtSettings:Issuer"];
-        var audience = _configuration["JwtSettings:Audience"];
-        var expirationMinutes = int.Parse(_configuration["JwtSettings:ExpirationInMinutes"] ?? "120");
-        var key = Encoding.ASCII.GetBytes(secret!);
+        var secret = _configuration["JwtSettings:Secret"]
+            ?? throw new InvalidOperationException("JwtSettings:Secret não configurado.");
+        var issuer = _configuration["JwtSettings:Issuer"]
+            ?? throw new InvalidOperationException("JwtSettings:Issuer não configurado.");
+        var audience = _configuration["JwtSettings:Audience"]
+            ?? throw new InvalidOperationException("JwtSettings:Audience não configurado.");
+        if (!int.TryParse(_configuration["JwtSettings:ExpirationInMinutes"], out var expirationMinutes) || expirationMinutes is < 1 or > 1440)
+        {
+            throw new InvalidOperationException("JwtSettings:ExpirationInMinutes deve estar entre 1 e 1440.");
+        }
+        var key = Encoding.UTF8.GetBytes(secret);
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),

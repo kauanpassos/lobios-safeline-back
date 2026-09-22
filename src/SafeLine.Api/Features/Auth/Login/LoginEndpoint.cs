@@ -42,11 +42,11 @@ public static class LoginEndpoint
             var user = await userRepository.GetByIdAsync(firebaseResult.LocalId, cancellationToken) ?? new User
             {
                 Id = firebaseResult.LocalId,
-                Email = firebaseResult.Email,
-                Role = authorizedEmails.Contains(firebaseResult.Email, StringComparer.OrdinalIgnoreCase) ? "Admin" : "User"
+                Email = firebaseResult.Email
             };
 
             user.Email = firebaseResult.Email;
+            user.Role = authorizedEmails.Contains(firebaseResult.Email, StringComparer.OrdinalIgnoreCase) ? "Admin" : "User";
             await userRepository.UpsertAsync(user, cancellationToken);
 
             var customToken = tokenService.GenerateToken(user);

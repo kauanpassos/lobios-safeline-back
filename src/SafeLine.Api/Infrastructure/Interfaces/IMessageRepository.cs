@@ -1,9 +1,9 @@
-using SafeLine.Api.Domain.Models;
+using SafeLine.Api.Domain.Entities;
 
 namespace SafeLine.Api.Infrastructure.Interfaces;
 
 public interface IMessageRepository
 {
-    Task CreateAsync(CaseMessage message, CancellationToken cancellationToken);
-    Task<IEnumerable<CaseMessage>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken);
+    Task AddAsync(CaseMessage message, CancellationToken cancellationToken = default);
+    Task<List<CaseMessage>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default);
 }
