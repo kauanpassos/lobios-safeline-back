@@ -15,6 +15,7 @@ using SafeLine.Api.Infrastructure.Firestore;
 using SafeLine.Api.Infrastructure.Firestore.Repositories;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
+using SafeLine.Api.Infrastructure.Storage;
 
 using SafeLine.Api.Features.Auth.Login;
 using SafeLine.Api.Features.Auth.ChangePassword;
@@ -25,6 +26,8 @@ using SafeLine.Api.Features.Cases.GetCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
+using SafeLine.Api.Features.Cases.AssignCase; 
+using SafeLine.Api.Features.Cases.Attachments;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
@@ -39,7 +42,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCaseValidator>();
 
-// Configuração do CORS
+// Configuração do CORS (Princípio do Menor Privilégio)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
@@ -50,40 +53,48 @@ builder.Services.AddCors(options =>
     });
 });
 
-// Infraestrutura do Firestore
+// Infraestrutura do Firestore e Repositórios
 builder.Services.AddSingleton<FirestoreProvider>();
 builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
+builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
 // Serviços externos e dependências de segurança
+builder.Services.AddSingleton<IStorageService, FirebaseStorageService>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>(); 
 
 // Configuração da autenticação JWT
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
+var jwtIssuer = builder.Configuration["JwtSettings:Issuer"];
+var jwtAudience = builder.Configuration["JwtSettings:Audience"];
 
 if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret.Length < 32)
 {
     throw new InvalidOperationException("CRÍTICO: O segredo JWT não está configurado ou é muito fraco (mínimo 32 caracteres exigido).");
 }
-var key = Encoding.ASCII.GetBytes(jwtSecret);
+if (string.IsNullOrWhiteSpace(jwtIssuer) || string.IsNullOrWhiteSpace(jwtAudience))
+{
+    throw new InvalidOperationException("JwtSettings:Issuer e JwtSettings:Audience devem estar configurados.");
+}
+var key = Encoding.UTF8.GetBytes(jwtSecret);
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.RequireHttpsMetadata = false; 
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
         options.SaveToken = true;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(key),
             ValidateIssuer = true,
-            ValidIssuer = builder.Configuration["JwtSettings:Issuer"],
+            ValidIssuer = jwtIssuer,
             ValidateAudience = true,
-            ValidAudience = builder.Configuration["JwtSettings:Audience"],
+            ValidAudience = jwtAudience,
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero 
         };
@@ -101,7 +112,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardLimit = 1;
 });
 
-// Configuração do limite de requisições
+// Limitador de taxa contra DoS e Força Bruta
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -125,12 +136,26 @@ var app = builder.Build();
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
+app.Use(async (context, next) =>
+{
+    context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
+    context.Response.Headers.Append("X-Frame-Options", "DENY");
+    context.Response.Headers.Append("X-XSS-Protection", "1; mode=block");
+    context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+    context.Response.Headers.Append("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none';");
+    await next();
+});
+
 app.UseForwardedHeaders();
 
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+}
+else
+{
+    app.UseHttpsRedirection();
 }
 
 app.UseCors("AllowFrontend");
@@ -139,20 +164,22 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Verificação de saúde
+// Endpoint de verificação de saúde
 app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running securely." }));
 
-// Rotas de autenticação
+// Rotas de autenticação protegidas por Rate Limiting
 app.MapRegisterEndpoint();
 app.MapLoginEndpoint();
 app.MapChangePasswordEndpoint();
 
-// Rotas de casos e mensagens
+// Rotas de casos, mensagens e anexos
 app.MapCreateCaseEndpoint();
 app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
+app.MapAssignCaseEndpoint(); 
+app.MapAttachmentEndpoints();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
 app.MapGetMeEndpoint();

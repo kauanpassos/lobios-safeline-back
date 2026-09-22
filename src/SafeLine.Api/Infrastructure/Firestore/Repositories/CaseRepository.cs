@@ -1,4 +1,5 @@
 using Google.Cloud.Firestore;
+using SafeLine.Api.Domain;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 
@@ -75,16 +76,50 @@ public class CaseRepository : ICaseRepository
             .ToList();
     }
 
-    public async Task UpdateStatusAsync(string id, string newStatus, CancellationToken cancellationToken)
+    public async Task UpdateStatusAsync(string id, string previousStatus, string newStatus, string? changedByUserId, CancellationToken cancellationToken)
     {
-        var document = _firestoreDb.Collection(CollectionName).Document(id);
+        var caseRef = _firestoreDb.Collection(CollectionName).Document(id);
+        var historyRef = caseRef.Collection("statusHistory").Document(); 
+
         var updates = new Dictionary<string, object>
         {
             { "Status", newStatus },
             { "UpdatedAt", Timestamp.GetCurrentTimestamp() }
         };
 
-        await document.UpdateAsync(updates, cancellationToken: cancellationToken);
+        var historyEntry = new CaseStatusHistory
+        {
+            PreviousStatus = previousStatus,
+            NewStatus = newStatus,
+            ChangedByUserId = changedByUserId ?? string.Empty
+        };
+
+        var batch = _firestoreDb.StartBatch();
+        batch.Update(caseRef, updates);
+        batch.Set(historyRef, historyEntry);
+
+        await batch.CommitAsync(cancellationToken);
+    }
+
+    public async Task AssignUserAsync(string caseId, string userId, string assignedByUserId, CancellationToken cancellationToken = default)
+    {
+        var caseRef = _firestoreDb.Collection(CollectionName).Document(caseId);
+        var assignmentRef = caseRef.Collection("assignments").Document();
+
+        var assignment = new ReportAssignment
+        {
+            UserId = userId,
+            AssignedByUserId = assignedByUserId,
+            AssignedAt = DateTime.UtcNow
+        };
+
+        var batch = _firestoreDb.StartBatch();
+
+        batch.Set(assignmentRef, assignment);
+        batch.Update(caseRef, "AssignedUserIds", FieldValue.ArrayUnion(userId));
+        batch.Update(caseRef, "UpdatedAt", Timestamp.GetCurrentTimestamp());
+
+        await batch.CommitAsync(cancellationToken);
     }
 
     public async Task UpdateAsync(Case caseItem, CancellationToken cancellationToken = default)

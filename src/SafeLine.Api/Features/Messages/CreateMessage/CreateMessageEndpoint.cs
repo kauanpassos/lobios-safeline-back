@@ -1,7 +1,5 @@
 using System.Security.Claims;
-using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using SafeLine.Api.Domain.Models;
+using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Messages.CreateMessage;
@@ -12,45 +10,47 @@ public static class CreateMessageEndpoint
 {
     public static void MapCreateMessageEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/v1/cases/{caseId}/messages", [Authorize] async (
+        app.MapPost("/api/cases/{caseId}/messages", async (
             string caseId,
-            [FromBody] CreateMessageRequest request,
-            [FromServices] IMessageRepository messageRepository,
-            [FromServices] ICaseRepository caseRepository,
-            HttpContext httpContext,
+            CreateMessageRequest request,
+            ClaimsPrincipal user,
+            ICaseRepository caseRepository,
+            IMessageRepository messageRepository,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Content))
-                return Results.BadRequest(new { error = "O conteúdo da mensagem é obrigatório." });
+                return Results.BadRequest(new { message = "O conteúdo da mensagem é obrigatório." });
 
-            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? httpContext.User.FindFirstValue("sub")
-                      ?? httpContext.User.FindFirstValue("userId");
-            var userRole = httpContext.User.FindFirstValue(ClaimTypes.Role) ?? "User";
+            var existingCase = await caseRepository.GetByIdAsync(caseId, cancellationToken);
+            if (existingCase == null)
+                return Results.NotFound(new { message = "Caso não encontrado." });
 
-            if (string.IsNullOrEmpty(userId))
-                return Results.Unauthorized();
-
-            var caseItem = await caseRepository.GetByIdAsync(caseId, cancellationToken);
-            if (caseItem == null)
-                return Results.NotFound(new { error = "Denúncia não encontrada." });
-
-            if (userRole != "Admin" && caseItem.UserId != userId)
+            // BOLA/IDOR Check
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            var role = user.FindFirstValue(ClaimTypes.Role) ?? "Whistleblower";
+            
+            if (role != "Admin" && role != "HR" && existingCase.UserId != userId && 
+                (existingCase.AssignedUserIds == null || !existingCase.AssignedUserIds.Contains(userId)))
+            {
                 return Results.Forbid();
+            }
 
             var message = new CaseMessage
             {
                 CaseId = caseId,
                 UserId = userId,
-                SenderRole = userRole,
-                Content = request.Content.Trim()
+                SenderUserId = userId,
+                SenderRole = role,
+                SenderType = role,
+                Content = request.Content,
+                CreatedAt = DateTime.UtcNow,
+                SentAt = DateTime.UtcNow
             };
 
-            await messageRepository.CreateAsync(message, cancellationToken);
-            return Results.Created($"/api/v1/cases/{caseId}/messages", message);
+            await messageRepository.AddAsync(message, cancellationToken);
+
+            return Results.Created($"/api/cases/{caseId}/messages/{message.Id}", message);
         })
-        .WithName("CreateMessage")
-        .WithTags("Messages")
         .RequireAuthorization();
     }
 }

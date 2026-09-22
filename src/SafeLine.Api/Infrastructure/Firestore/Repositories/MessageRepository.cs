@@ -1,35 +1,33 @@
 using Google.Cloud.Firestore;
-using SafeLine.Api.Domain.Models;
+using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Infrastructure.Firestore.Repositories;
 
-public sealed class MessageRepository : IMessageRepository
+public class MessageRepository : IMessageRepository
 {
     private readonly FirestoreDb _firestoreDb;
-    private const string CollectionName = "Messages";
+    private const string CollectionName = "messages";
 
     public MessageRepository(FirestoreDb firestoreDb)
     {
         _firestoreDb = firestoreDb;
     }
 
-    public async Task CreateAsync(CaseMessage message, CancellationToken cancellationToken)
+    public async Task AddAsync(CaseMessage message, CancellationToken cancellationToken = default)
     {
         var document = _firestoreDb.Collection(CollectionName).Document(message.Id);
         await document.SetAsync(message, cancellationToken: cancellationToken);
     }
 
-    public async Task<IEnumerable<CaseMessage>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken)
+    public async Task<List<CaseMessage>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default)
     {
-        var snapshot = await _firestoreDb
-            .Collection(CollectionName)
-            .WhereEqualTo(nameof(CaseMessage.CaseId), caseId)
-            .OrderBy(nameof(CaseMessage.CreatedAt))
-            .GetSnapshotAsync(cancellationToken);
+        var query = _firestoreDb.Collection(CollectionName)
+            .WhereEqualTo("CaseId", caseId)
+            .OrderBy("CreatedAt");
 
-        return snapshot.Documents
-            .Select(document => document.ConvertTo<CaseMessage>())
-            .ToList();
+        var snapshot = await query.GetSnapshotAsync(cancellationToken);
+
+        return snapshot.Documents.Select(doc => doc.ConvertTo<CaseMessage>()).ToList();
     }
 }
