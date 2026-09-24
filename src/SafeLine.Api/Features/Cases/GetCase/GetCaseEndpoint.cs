@@ -1,9 +1,20 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Infrastructure.Security;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
+
+public record GetCaseDetailResponse(
+    string Id, 
+    string CategoryId, 
+    string Category, 
+    string Content, 
+    string Description, 
+    string Status, 
+    string Priority,
+    DateTime CreatedAt
+);
 
 public static class GetCaseEndpoint
 {
@@ -15,44 +26,28 @@ public static class GetCaseEndpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            // Identifica quem está fazendo a requisição
-            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? httpContext.User.FindFirstValue("sub")
-                      ?? httpContext.User.FindFirstValue("userId");
-
-            var userRole = httpContext.User.FindFirstValue(ClaimTypes.Role);
-
-            if (string.IsNullOrEmpty(userId))
-            {
-                return Results.Unauthorized();
-            }
-
-            // Busca o caso no banco
             var caseItem = await repository.GetByIdAsync(id, cancellationToken);
-            if (caseItem == null)
-            {
-                return Results.NotFound(new { error = "Denúncia não encontrada." });
-            }
-            if (userRole != "Admin" && caseItem.UserId != userId)
+            if (caseItem == null) return Results.NotFound(new { error = "Denúncia não encontrada." });
+
+            if (!ResourceAuthorization.CanReadCase(httpContext.User, caseItem))
             {
                 return Results.Json(new { error = "Acesso negado a esta denúncia." }, statusCode: 403);
             }
 
-            var response = new
-            {
+            var response = new GetCaseDetailResponse(
                 caseItem.Id,
                 caseItem.CategoryId,
                 caseItem.Category,
                 caseItem.Content,
                 caseItem.Description,
                 caseItem.Status,
+                caseItem.Priority,
                 caseItem.CreatedAt
-            };
+            );
 
             return Results.Ok(response);
         })
         .WithName("GetCase")
-        .WithTags("Cases")
-        .RequireAuthorization();
+        .WithTags("Cases");
     }
 }

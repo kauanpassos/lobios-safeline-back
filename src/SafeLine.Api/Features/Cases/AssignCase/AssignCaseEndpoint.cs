@@ -9,7 +9,7 @@ public static class AssignCaseEndpoint
 {
     public static void MapAssignCaseEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/cases/{id}/assign", [Authorize(Policy = "AdminOnly")] async (
+        app.MapPost("/api/cases/{id}/assign", async (
             string id,
             [FromBody] AssignCaseRequest request,
             HttpContext httpContext,
@@ -35,6 +35,11 @@ public static class AssignCaseEndpoint
                 return Results.NotFound(new { message = "O caso não foi encontrado." });
             }
 
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanAssignCase(httpContext.User, existingCase))
+            {
+                return Results.Forbid();
+            }
+
             try
             {
                 await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
@@ -47,6 +52,7 @@ public static class AssignCaseEndpoint
             return Results.Ok(new { message = "Caso atribuído com sucesso." });
         })
         .WithName("AssignCase")
-        .WithTags("Cases");
+        .WithTags("Cases")
+        .RequireAuthorization();
     }
 }

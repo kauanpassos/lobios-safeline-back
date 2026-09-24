@@ -38,6 +38,11 @@ public static class ChangeStatusEndpoint
                     return Results.NotFound(new { Message = "Caso não encontrado." });
                 }
 
+                if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanChangeStatus(httpContext.User, existingCase))
+                {
+                    return Results.Forbid();
+                }
+
                 var changedByUserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
                 await repository.UpdateStatusAsync(
                     id,
@@ -52,7 +57,7 @@ public static class ChangeStatusEndpoint
                 return Results.NotFound(new { Message = "Caso não encontrado." });
             }
         })
-        .RequireAuthorization("AdminOnly")
+        .RequireAuthorization()
         .WithTags("Cases");
     }
 }

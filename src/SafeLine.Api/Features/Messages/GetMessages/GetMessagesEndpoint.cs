@@ -19,12 +19,8 @@ public static class GetMessagesEndpoint
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
-            // BOLA/IDOR Check
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var role = user.FindFirstValue(ClaimTypes.Role);
-
-            if (role != "Admin" && role != "HR" && existingCase.UserId != userId && 
-                (existingCase.AssignedUserIds == null || !existingCase.AssignedUserIds.Contains(userId)))
+            // BOLA/IDOR Check via Resource Authorization
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanReadMessages(user, existingCase))
             {
                 return Results.Forbid();
             }

@@ -23,6 +23,7 @@ using SafeLine.Api.Features.Authentication;
 using SafeLine.Api.Features.Authentication.Register;
 using SafeLine.Api.Features.Cases.CreateCase;
 using SafeLine.Api.Features.Cases.GetCase;
+using SafeLine.Api.Features.Cases.GetPublicCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
@@ -30,6 +31,8 @@ using SafeLine.Api.Features.Cases.AssignCase;
 using SafeLine.Api.Features.Cases.Attachments;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
+using SafeLine.Api.Features.Notes.CreateInternalNote;
+using SafeLine.Api.Features.Notes.GetInternalNotes;
 using SafeLine.Api.Features.Users.GetMe;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -60,6 +63,7 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+builder.Services.AddScoped<IInternalNoteRepository, InternalNoteRepository>();
 
 // Serviços externos e dependências de segurança
 builder.Services.AddSingleton<IStorageService, FirebaseStorageService>();
@@ -103,13 +107,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy => 
-        policy.RequireClaim(ClaimTypes.Role, "Admin"));
-});
-
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.ForwardLimit = 1;
+        policy.RequireClaim(ClaimTypes.Role, SafeLine.Api.Infrastructure.Security.Roles.Admin));
+        
+    options.AddPolicy("ElevatedRoles", policy => 
+        policy.RequireClaim(ClaimTypes.Role, 
+            SafeLine.Api.Infrastructure.Security.Roles.Admin,
+            SafeLine.Api.Infrastructure.Security.Roles.HrManager,
+            SafeLine.Api.Infrastructure.Security.Roles.Hr));
 });
 
 // Limitador de taxa contra DoS e Força Bruta
@@ -179,9 +183,14 @@ app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
 app.MapAssignCaseEndpoint(); 
+app.MapGetPublicCaseEndpoint();
 app.MapAttachmentEndpoints();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
+app.MapCreateInternalNoteEndpoint();
+app.MapGetInternalNotesEndpoint();
 app.MapGetMeEndpoint();
 
 app.Run();
+
+public partial class Program { }

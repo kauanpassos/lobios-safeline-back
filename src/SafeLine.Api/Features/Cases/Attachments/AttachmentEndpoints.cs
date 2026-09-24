@@ -45,8 +45,8 @@ public static class AttachmentEndpoints
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
-            // BOLA/IDOR Check
-            if (!CanAccessCase(user, existingCase))
+            // BOLA/IDOR Check via Resource Authorization
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanUploadAttachment(user, existingCase))
                 return Results.Forbid();
 
             // Validação de Magic Bytes
@@ -101,8 +101,8 @@ public static class AttachmentEndpoints
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
-            // BOLA/IDOR Check
-            if (!CanAccessCase(user, existingCase))
+            // BOLA/IDOR Check via Resource Authorization
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanViewAttachment(user, existingCase))
                 return Results.Forbid();
 
             var attachments = await attachmentRepository.GetByCaseIdAsync(caseId, cancellationToken);
@@ -120,7 +120,7 @@ public static class AttachmentEndpoints
             return Results.Ok(dtos);
         });
 
-        group.MapDelete("/{attachmentId}", [Authorize(Roles = "Admin,HR")] async (
+        group.MapDelete("/{attachmentId}", async (
             string caseId,
             string attachmentId,
             ClaimsPrincipal user,
@@ -132,6 +132,9 @@ public static class AttachmentEndpoints
             var existingCase = await caseRepository.GetByIdAsync(caseId, cancellationToken);
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
+
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanDeleteAttachment(user, existingCase))
+                return Results.Forbid();
 
             var attachment = await attachmentRepository.GetByIdAsync(attachmentId, cancellationToken);
             if (attachment == null || attachment.CaseId != caseId)
@@ -145,17 +148,6 @@ public static class AttachmentEndpoints
     }
 
 
-    private static bool CanAccessCase(ClaimsPrincipal user, Case existingCase)
-    {
-        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        var role = user.FindFirstValue(ClaimTypes.Role);
-
-        if (role == "Admin" || role == "HR") return true;
-        if (existingCase.UserId == userId) return true;
-        if (existingCase.AssignedUserIds != null && existingCase.AssignedUserIds.Contains(userId)) return true;
-
-        return false;
-    }
 
     private static bool IsValidFileSignature(Stream stream, string extension)
     {

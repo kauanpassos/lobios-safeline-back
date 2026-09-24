@@ -25,12 +25,8 @@ public static class CreateMessageEndpoint
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
-            // BOLA/IDOR Check
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var role = user.FindFirstValue(ClaimTypes.Role) ?? "Whistleblower";
-            
-            if (role != "Admin" && role != "HR" && existingCase.UserId != userId && 
-                (existingCase.AssignedUserIds == null || !existingCase.AssignedUserIds.Contains(userId)))
+            // BOLA/IDOR Check via Resource Authorization
+            if (!SafeLine.Api.Infrastructure.Security.ResourceAuthorization.CanCreateMessage(user, existingCase))
             {
                 return Results.Forbid();
             }
@@ -38,10 +34,10 @@ public static class CreateMessageEndpoint
             var message = new CaseMessage
             {
                 CaseId = caseId,
-                UserId = userId,
-                SenderUserId = userId,
-                SenderRole = role,
-                SenderType = role,
+                UserId = user.FindFirstValue(ClaimTypes.NameIdentifier),
+                SenderUserId = user.FindFirstValue(ClaimTypes.NameIdentifier),
+                SenderRole = user.FindFirstValue(ClaimTypes.Role) ?? "Whistleblower",
+                SenderType = user.FindFirstValue(ClaimTypes.Role) ?? "Whistleblower",
                 Content = request.Content,
                 CreatedAt = DateTime.UtcNow,
                 SentAt = DateTime.UtcNow
