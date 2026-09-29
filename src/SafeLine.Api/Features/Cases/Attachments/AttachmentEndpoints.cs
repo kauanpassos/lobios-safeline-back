@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.Attachments;
 
@@ -46,7 +47,7 @@ public static class AttachmentEndpoints
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check
-            if (!CanAccessCase(user, existingCase))
+            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
                 return Results.Forbid();
 
             // Validação de Magic Bytes
@@ -102,7 +103,7 @@ public static class AttachmentEndpoints
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check
-            if (!CanAccessCase(user, existingCase))
+            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
                 return Results.Forbid();
 
             var attachments = await attachmentRepository.GetByCaseIdAsync(caseId, cancellationToken);
@@ -144,18 +145,6 @@ public static class AttachmentEndpoints
         });
     }
 
-
-    private static bool CanAccessCase(ClaimsPrincipal user, Case existingCase)
-    {
-        var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-        var role = user.FindFirstValue(ClaimTypes.Role);
-
-        if (role == "Admin" || role == "HR") return true;
-        if (existingCase.UserId == userId) return true;
-        if (existingCase.AssignedUserIds != null && existingCase.AssignedUserIds.Contains(userId)) return true;
-
-        return false;
-    }
 
     private static bool IsValidFileSignature(Stream stream, string extension)
     {

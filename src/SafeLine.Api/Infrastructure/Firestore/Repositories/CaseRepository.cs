@@ -48,12 +48,15 @@ public class CaseRepository : ICaseRepository
     public async Task<List<Case>> GetByUserIdAsync(string userId, CancellationToken cancellationToken = default)
     {
         var collection = _firestoreDb.Collection(CollectionName);
-        var query = collection.WhereEqualTo("UserId", userId).Limit(50);
+        var query = collection
+            .WhereEqualTo("UserId", userId)
+            .OrderByDescending("CreatedAt")
+            .Limit(50);
+
         var snapshot = await query.GetSnapshotAsync(cancellationToken);
 
         return snapshot.Documents
             .Select(doc => doc.ConvertTo<Case>())
-            .OrderByDescending(c => c.CreatedAt)
             .ToList();
     }
 
@@ -120,12 +123,5 @@ public class CaseRepository : ICaseRepository
         batch.Update(caseRef, "UpdatedAt", Timestamp.GetCurrentTimestamp());
 
         await batch.CommitAsync(cancellationToken);
-    }
-
-    public async Task UpdateAsync(Case caseItem, CancellationToken cancellationToken = default)
-    {
-        var document = _firestoreDb.Collection(CollectionName).Document(caseItem.Id);
-        caseItem.UpdatedAt = DateTime.UtcNow;
-        await document.SetAsync(caseItem, SetOptions.Overwrite, cancellationToken: cancellationToken);
     }
 }

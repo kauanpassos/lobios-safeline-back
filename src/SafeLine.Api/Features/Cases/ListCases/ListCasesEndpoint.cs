@@ -1,10 +1,11 @@
-using SafeLine.Api.Infrastructure.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Cases.ListCases;
 
 // DTO de resposta administrativa
-public record AdminCaseResponse(string Id, string CategoryId, string Content, string Status, string CreatedAtWindow);
+public record AdminCaseResponse(string Id, string CategoryId, string Title, string Description, string Status, string CreatedAtWindow);
 
 public static class ListCasesEndpoint
 {
@@ -28,14 +29,15 @@ public static class ListCasesEndpoint
             var response = cases.Select(c => new AdminCaseResponse(
                 c.Id,
                 c.CategoryId,
-                c.Content,
+                c.Title ?? c.Content ?? string.Empty,
+                c.Description ?? c.Content ?? string.Empty,
                 c.Status,
                 c.CreatedAtWindow
             )).ToList();
 
             return Results.Ok(response);
         })
-        .RequireAuthorization("AdminOnly")
+        .RequireAuthorization(new AuthorizeAttribute { Roles = "Admin,HR" })
         .WithTags("Cases");
     }
 }

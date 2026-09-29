@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.AssignCase;
 
@@ -17,7 +18,7 @@ public static class AssignCaseEndpoint
             IUserRepository userRepository,
             CancellationToken cancellationToken) =>
         {
-            var assignedByUserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var assignedByUserId = httpContext.User.GetUserId();
             if (string.IsNullOrEmpty(assignedByUserId))
             {
                 return Results.Unauthorized();

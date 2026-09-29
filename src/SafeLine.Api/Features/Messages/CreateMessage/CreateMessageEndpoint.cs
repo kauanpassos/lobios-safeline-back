@@ -1,6 +1,9 @@
+using System.Net;
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Messages.CreateMessage;
 
@@ -26,14 +29,17 @@ public static class CreateMessageEndpoint
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check
-            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
-            var role = user.FindFirstValue(ClaimTypes.Role) ?? "Whistleblower";
-            
-            if (role != "Admin" && role != "HR" && existingCase.UserId != userId && 
-                (existingCase.AssignedUserIds == null || !existingCase.AssignedUserIds.Contains(userId)))
+            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
             {
                 return Results.Forbid();
             }
+
+            var userId = user.GetUserId() ?? string.Empty;
+            var role = user.GetUserRole() ?? "Whistleblower";
+
+            // Sanitização do conteúdo contra Stored XSS
+            var rawContent = Regex.Replace(request.Content, @"<[^>]*>", string.Empty);
+            var sanitizedContent = WebUtility.HtmlEncode(rawContent.Trim());
 
             var message = new CaseMessage
             {
@@ -42,7 +48,7 @@ public static class CreateMessageEndpoint
                 SenderUserId = userId,
                 SenderRole = role,
                 SenderType = role,
-                Content = request.Content,
+                Content = sanitizedContent,
                 CreatedAt = DateTime.UtcNow,
                 SentAt = DateTime.UtcNow
             };

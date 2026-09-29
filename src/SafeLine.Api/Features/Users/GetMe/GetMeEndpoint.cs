@@ -13,8 +13,8 @@ public static class GetMeEndpoint
             IUserRepository userRepository,
             CancellationToken cancellationToken) =>
         {
-            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? httpContext.User.FindFirstValue("sub")
+            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier) 
+                      ?? httpContext.User.FindFirstValue("sub") 
                       ?? httpContext.User.FindFirstValue("userId");
 
             if (string.IsNullOrEmpty(userId))
@@ -48,10 +48,9 @@ public static class GetMeEndpoint
     {
         return role switch
         {
-            "Admin" or "Administrator" or "Administrador" => "Administrador",
-            "Analista" or "Compliance" => "Analista de Compliance",
-            "Investigador" => "Investigador",
-            _ => "Colaborador"
+            "Admin" => "Admin",
+            "HR" => "HR",
+            _ => "User"
         };
     }
 }

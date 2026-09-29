@@ -27,9 +27,6 @@ public class Case
     public string PublicProtocolHash { get; set; } = string.Empty;
 
     [FirestoreProperty]
-    public string Protocol { get; set; } = string.Empty;
-
-    [FirestoreProperty]
     public string Status { get; set; } = "Nova";
 
     [FirestoreProperty]
