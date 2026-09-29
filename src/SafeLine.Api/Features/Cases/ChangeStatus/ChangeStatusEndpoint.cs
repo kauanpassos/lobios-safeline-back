@@ -1,5 +1,6 @@
 using SafeLine.Api.Infrastructure.Interfaces;
 using System.Security.Claims;
+using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.ChangeStatus;
 
@@ -38,7 +39,7 @@ public static class ChangeStatusEndpoint
                     return Results.NotFound(new { Message = "Caso não encontrado." });
                 }
 
-                var changedByUserId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier);
+                var changedByUserId = httpContext.User.GetUserId();
                 await repository.UpdateStatusAsync(
                     id,
                     existingCase.Status,

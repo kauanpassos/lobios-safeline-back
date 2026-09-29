@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
 
@@ -15,27 +16,22 @@ public static class GetCaseEndpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            // Identifica quem está fazendo a requisição
-            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
-                      ?? httpContext.User.FindFirstValue("sub")
-                      ?? httpContext.User.FindFirstValue("userId");
-
-            var userRole = httpContext.User.FindFirstValue(ClaimTypes.Role);
+            var userId = httpContext.User.GetUserId();
 
             if (string.IsNullOrEmpty(userId))
             {
                 return Results.Unauthorized();
             }
 
-            // Busca o caso no banco
             var caseItem = await repository.GetByIdAsync(id, cancellationToken);
             if (caseItem == null)
             {
                 return Results.NotFound(new { error = "Denúncia não encontrada." });
             }
-            if (userRole != "Admin" && caseItem.UserId != userId)
+
+            if (!CaseAuthorizationHelper.CanReadCaseDetails(httpContext.User, caseItem))
             {
-                return Results.Json(new { error = "Acesso negado a esta denúncia." }, statusCode: 403);
+                return Results.Forbid(); 
             }
 
             var response = new
