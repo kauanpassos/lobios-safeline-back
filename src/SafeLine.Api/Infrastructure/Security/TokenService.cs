@@ -30,10 +30,12 @@ public class TokenService : ITokenService
         var key = Encoding.UTF8.GetBytes(secret);
         var claims = new List<Claim>
         {
+            new Claim(ClaimTypes.NameIdentifier, user.Id),
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new Claim(ClaimTypes.Role, user.Role)
+            new Claim(ClaimTypes.Role, user.Role),
+            new Claim("role", user.Role)
         };
 
         var tokenDescriptor = new SecurityTokenDescriptor

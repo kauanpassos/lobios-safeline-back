@@ -8,7 +8,10 @@ public static class CaseAuthorizationHelper
     public static bool CanReadCaseDetails(ClaimsPrincipal user, Case caseItem)
     {
         var userId = user.GetUserId();
-        var isHrOrAdmin = user.IsInRole("HR") || user.IsInRole("Admin");
+        var role = user.GetUserRole();
+        var isHrOrAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+                          string.Equals(role, "HR", StringComparison.OrdinalIgnoreCase) ||
+                          user.IsInRole("HR") || user.IsInRole("Admin");
 
         return isHrOrAdmin || (!string.IsNullOrEmpty(userId) && caseItem.UserId == userId);
     }

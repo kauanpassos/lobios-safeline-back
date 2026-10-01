@@ -5,7 +5,7 @@ using SafeLine.Api.Infrastructure.Interfaces;
 namespace SafeLine.Api.Features.Cases.ListCases;
 
 // DTO de resposta administrativa
-public record AdminCaseResponse(string Id, string CategoryId, string Title, string Description, string Status, string CreatedAtWindow);
+public record AdminCaseResponse(string Id, string CategoryId, string Title, string Description, string Status, string CreatedAtWindow, DateTime? CreatedAt = null);
 
 public static class ListCasesEndpoint
 {
@@ -32,7 +32,8 @@ public static class ListCasesEndpoint
                 c.Title ?? c.Content ?? string.Empty,
                 c.Description ?? c.Content ?? string.Empty,
                 c.Status,
-                c.CreatedAtWindow
+                c.CreatedAtWindow,
+                c.CreatedAt
             )).ToList();
 
             return Results.Ok(response);

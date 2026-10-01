@@ -39,9 +39,12 @@ public static class GetCaseEndpoint
                 caseItem.Id,
                 caseItem.CategoryId,
                 caseItem.Category,
+                caseItem.Title,
                 caseItem.Content,
                 caseItem.Description,
                 caseItem.Status,
+                caseItem.Priority,
+                caseItem.CreatedAtWindow,
                 caseItem.CreatedAt
             };
 

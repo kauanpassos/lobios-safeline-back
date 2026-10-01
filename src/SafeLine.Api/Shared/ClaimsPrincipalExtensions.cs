@@ -13,6 +13,8 @@ public static class ClaimsPrincipalExtensions
 
     public static string? GetUserRole(this ClaimsPrincipal user)
     {
-        return user.FindFirstValue(ClaimTypes.Role);
+        return user.FindFirstValue(ClaimTypes.Role)
+            ?? user.FindFirstValue("role")
+            ?? user.FindFirstValue("http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
     }
 }
