@@ -11,16 +11,27 @@ public class TurnstileService : ITurnstileService
 {
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
+    private readonly IHostEnvironment _environment;
 
-    public TurnstileService(HttpClient httpClient, IConfiguration configuration)
+    public TurnstileService(HttpClient httpClient, IConfiguration configuration, IHostEnvironment environment)
     {
         _httpClient = httpClient;
         _configuration = configuration;
+        _environment = environment;
     }
 
     public async Task<bool> VerifyTokenAsync(string token, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(token)) return false;
+        if (_environment.IsDevelopment()
+            && _configuration.GetValue<bool>("Turnstile:BypassVerificationInDevelopment"))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return false;
+        }
 
         var secretKey = _configuration["Turnstile:SecretKey"];
         if (string.IsNullOrEmpty(secretKey))

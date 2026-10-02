@@ -15,7 +15,7 @@ public record CreateCaseRequest(
     string CategoryId, 
     string Title,
     string Description, 
-    string TurnstileToken,
+    string? TurnstileToken = null,
     string Priority = "Média",
     string? Category = null
 );
@@ -37,8 +37,6 @@ public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
             .MinimumLength(10).WithMessage("O relato deve ter pelo menos 10 caracteres para ser compreensível.")
             .MaximumLength(5000).WithMessage("O relato excedeu o limite máximo de 5000 caracteres.");
 
-        RuleFor(x => x.TurnstileToken)
-            .NotEmpty().WithMessage("Validação de segurança obrigatória.");
     }
 }
 
@@ -66,7 +64,7 @@ public static class CreateCaseEndpoint
             }
 
             // Validação Anti-Bot (Cloudflare Turnstile)
-            var isHuman = await turnstileService.VerifyTokenAsync(request.TurnstileToken, cancellationToken);
+            var isHuman = await turnstileService.VerifyTokenAsync(request.TurnstileToken ?? string.Empty, cancellationToken);
             if (!isHuman)
             {
                 return Results.BadRequest(new { Message = "Falha na validação de segurança anti-bot." });
