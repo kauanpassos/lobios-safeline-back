@@ -48,7 +48,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://safeline-lobios.web.app")
+        policy.WithOrigins(
+            "http://localhost:5173",
+            "https://safeline-lobios.web.app",
+            "https://safeline-lobios.firebaseapp.com")
               .AllowAnyMethod()
               .AllowAnyHeader();
     });
