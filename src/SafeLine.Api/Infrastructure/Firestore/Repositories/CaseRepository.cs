@@ -99,7 +99,7 @@ public class CaseRepository : ICaseRepository
     public async Task UpdateStatusAsync(string id, string previousStatus, string newStatus, string? changedByUserId, CancellationToken cancellationToken)
     {
         var caseRef = _firestoreDb.Collection(CollectionName).Document(id);
-        var historyRef = caseRef.Collection("statusHistory").Document(); 
+        var historyRef = caseRef.Collection("statusHistory").Document();
 
         var updates = new Dictionary<string, object>
         {
@@ -179,5 +179,19 @@ public class CaseRepository : ICaseRepository
             if (DateTime.TryParse(Convert.ToString(val), out var parsed)) return parsed;
         }
         return DateTime.UtcNow;
+    }
+
+    public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)
+    {
+        var docRef = _firestoreDb.Collection(CollectionName).Document(id);
+        var snapshot = await docRef.GetSnapshotAsync(cancellationToken);
+
+        if (!snapshot.Exists)
+        {
+            return false;
+        }
+
+        await docRef.DeleteAsync(cancellationToken: cancellationToken);
+        return true;
     }
 }

@@ -9,7 +9,7 @@ using FluentValidation;
 using Serilog;
 using Microsoft.AspNetCore.HttpOverrides;
 
-using SafeLine.Api.Middlewares; 
+using SafeLine.Api.Middlewares;
 
 using SafeLine.Api.Infrastructure.Firestore;
 using SafeLine.Api.Infrastructure.Firestore.Repositories;
@@ -26,8 +26,9 @@ using SafeLine.Api.Features.Cases.GetCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
-using SafeLine.Api.Features.Cases.AssignCase; 
-using SafeLine.Api.Features.Cases.Attachments;
+using SafeLine.Api.Features.Cases.AssignCase;
+using SafeLine.Api.Features.Cases.DeleteCase;
+        using SafeLine.Api.Features.Cases.Attachments;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
@@ -65,7 +66,7 @@ builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 builder.Services.AddSingleton<IStorageService, FirebaseStorageService>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
-builder.Services.AddScoped<ITokenService, TokenService>(); 
+builder.Services.AddScoped<ITokenService, TokenService>();
 
 // Configuração da autenticação JWT
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
@@ -104,7 +105,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
 builder.Services.AddAuthorization(options =>
 {
-    options.AddPolicy("AdminOnly", policy => 
+    options.AddPolicy("AdminOnly", policy =>
         policy.RequireClaim(ClaimTypes.Role, "Admin"));
 });
 
@@ -180,7 +181,8 @@ app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
-app.MapAssignCaseEndpoint(); 
+app.MapAssignCaseEndpoint();
+app.MapDeleteCaseEndpoint();
 app.MapAttachmentEndpoints();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
