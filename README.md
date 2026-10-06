@@ -24,10 +24,11 @@ A arquitetura separa regras de negócio, endpoints, infraestrutura e persistênc
 | Tecnologia | Utilização |
 | --- | --- |
 | .NET 10 / ASP.NET Core | API e pipeline HTTP |
-| Minimal APIs | Definição dos endpoints |
+| Minimal APIs | Definição dos endpoints REST |
 | Google Cloud Firestore | Persistência dos casos |
-| Firebase Admin SDK | Integração com Firebase e autenticação |
-| JWT Bearer | Autenticação da área administrativa |
+| Google Cloud Storage | Armazenamento de anexos |
+| Firebase Authentication / Admin SDK | Autenticação de usuários e integração com Firebase |
+| JWT Bearer | Autorização das rotas administrativas |
 | Cloudflare Turnstile | Proteção contra automação e bots |
 | FluentValidation | Validação de dados de entrada |
 | Serilog | Logging estruturado |
@@ -51,10 +52,9 @@ Endpoints / Handlers
      │
      ▼
 Infrastructure / Repositories
-     │
-     ▼
-Google Cloud Firestore
-````
+     ├── Google Cloud Firestore
+     └── Google Cloud Storage (anexos)
+```
 
 ### Estrutura do projeto
 
@@ -73,6 +73,8 @@ src/SafeLine.Api
 * Cadastro e autenticação de usuários administrativos.
 * Emissão de JWT para acesso à área administrativa.
 * Criação pública de denúncias.
+* Envio e armazenamento de anexos no Google Cloud Storage.
+* Troca de mensagens vinculadas aos casos.
 * Validação de Cloudflare Turnstile.
 * Geração de protocolo público.
 * Consulta de casos por protocolo.
