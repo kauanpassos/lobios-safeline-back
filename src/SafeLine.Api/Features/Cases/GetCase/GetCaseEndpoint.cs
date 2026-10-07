@@ -1,10 +1,23 @@
-using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
+
+public record GetCaseResponse(
+    string Id,
+    string CategoryId,
+    string Category,
+    string Title,
+    string Content,
+    string Description,
+    string Status,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority,
+    string CreatedAtWindow,
+    DateTime CreatedAt
+);
 
 public static class GetCaseEndpoint
 {
@@ -34,8 +47,9 @@ public static class GetCaseEndpoint
                 return Results.Forbid(); 
             }
 
-            var response = new
-            {
+            var canViewPriority = CaseAuthorizationHelper.CanViewCasePriority(httpContext.User);
+
+            var response = new GetCaseResponse(
                 caseItem.Id,
                 caseItem.CategoryId,
                 caseItem.Category,
@@ -43,10 +57,10 @@ public static class GetCaseEndpoint
                 caseItem.Content,
                 caseItem.Description,
                 caseItem.Status,
-                caseItem.Priority,
+                canViewPriority ? caseItem.Priority : null,
                 caseItem.CreatedAtWindow,
                 caseItem.CreatedAt
-            };
+            );
 
             return Results.Ok(response);
         })
