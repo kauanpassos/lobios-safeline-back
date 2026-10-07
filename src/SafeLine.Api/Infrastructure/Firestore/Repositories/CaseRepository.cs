@@ -49,32 +49,24 @@ public class CaseRepository : ICaseRepository
     {
         if (string.IsNullOrWhiteSpace(userId)) return new List<Case>();
 
-        try
-        {
-            var collection = _firestoreDb.Collection(CollectionName);
+        var collection = _firestoreDb.Collection(CollectionName);
 
-            var queryUpper = collection.WhereEqualTo("UserId", userId);
-            var snapshotUpper = await queryUpper.GetSnapshotAsync(cancellationToken);
+        var queryUpper = collection.WhereEqualTo("UserId", userId);
+        var snapshotUpper = await queryUpper.GetSnapshotAsync(cancellationToken);
 
-            var queryLower = collection.WhereEqualTo("userId", userId);
-            var snapshotLower = await queryLower.GetSnapshotAsync(cancellationToken);
+        var queryLower = collection.WhereEqualTo("userId", userId);
+        var snapshotLower = await queryLower.GetSnapshotAsync(cancellationToken);
 
-            var combinedDocs = snapshotUpper.Documents
-                .Concat(snapshotLower.Documents)
-                .GroupBy(d => d.Id)
-                .Select(g => g.First());
+        var combinedDocs = snapshotUpper.Documents
+            .Concat(snapshotLower.Documents)
+            .GroupBy(d => d.Id)
+            .Select(g => g.First());
 
-            return combinedDocs
-                .Select(MapDocumentToCase)
-                .OrderByDescending(c => c.CreatedAt)
-                .Take(50)
-                .ToList();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"[CaseRepository] Error fetching cases for UserId {userId}: {ex.Message}");
-            return new List<Case>();
-        }
+        return combinedDocs
+            .Select(MapDocumentToCase)
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(50)
+            .ToList();
     }
 
     public async Task<List<Case>> GetAllAsync(int limit = 50, CancellationToken cancellationToken = default)

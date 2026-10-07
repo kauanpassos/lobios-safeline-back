@@ -1,4 +1,4 @@
-using System.Security.Claims;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Shared;
@@ -12,7 +12,7 @@ public record MyCasesResponse(
     string Title,
     string Description,
     string Status,
-    string Priority,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority,
     DateTime CreatedAt
 );
 
@@ -22,44 +22,34 @@ public static class GetMyCasesEndpoint
     {
         app.MapGet("/api/v1/cases/my", async (
             [FromServices] ICaseRepository repository,
-            [FromServices] ILogger<object> logger,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            try
+            var userId = httpContext.User.GetUserId();
+
+            if (string.IsNullOrEmpty(userId))
             {
-                var userId = httpContext.User.GetUserId();
-
-                if (string.IsNullOrEmpty(userId))
-                {
-                    return Results.Unauthorized();
-                }
-
-                var cases = await repository.GetByUserIdAsync(userId, cancellationToken);
-                var caseList = cases.ToList();
-
-                var response = caseList.Select(c => new MyCasesResponse(
-                    c.Id,
-                    c.CategoryId ?? "outro",
-                    string.IsNullOrWhiteSpace(c.Category) ? (c.CategoryId ?? "outro") : c.Category,
-                    c.Title ?? c.Content ?? string.Empty,
-                    string.IsNullOrWhiteSpace(c.Description) ? (c.Content ?? string.Empty) : c.Description,
-                    string.IsNullOrWhiteSpace(c.Status) ? "Recebido" : c.Status,
-                    string.IsNullOrWhiteSpace(c.Priority) ? "Média" : c.Priority,
-                    c.CreatedAt
-                ));
-
-                return Results.Ok(response);
+                return Results.Unauthorized();
             }
-            catch (Exception ex)
-            {
-                logger.LogError(ex, "Erro ao carregar denúncias do usuário");
-                return Results.Ok(Array.Empty<MyCasesResponse>());
-            }
+
+            var canViewPriority = CaseAuthorizationHelper.CanViewCasePriority(httpContext.User);
+            var cases = await repository.GetByUserIdAsync(userId, cancellationToken);
+
+            var response = cases.Select(c => new MyCasesResponse(
+                c.Id,
+                c.CategoryId ?? "outro",
+                string.IsNullOrWhiteSpace(c.Category) ? (c.CategoryId ?? "outro") : c.Category,
+                c.Title ?? c.Content ?? string.Empty,
+                string.IsNullOrWhiteSpace(c.Description) ? (c.Content ?? string.Empty) : c.Description,
+                string.IsNullOrWhiteSpace(c.Status) ? "Recebido" : c.Status,
+                canViewPriority ? (string.IsNullOrWhiteSpace(c.Priority) ? "Média" : c.Priority) : null,
+                c.CreatedAt
+            ));
+
+            return Results.Ok(response);
         })
         .WithName("GetMyCases")
         .WithTags("Cases")
         .RequireAuthorization();
     }
 }
-

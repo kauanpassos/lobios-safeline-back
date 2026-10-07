@@ -1,5 +1,4 @@
 using System.Net;
-using System.Security.Claims;
 using System.Text.RegularExpressions;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
@@ -21,25 +20,35 @@ public record CreateCaseRequest(
 );
 
 // Validador de segurança e regras de negócio
+
 public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
 {
+    private static readonly HashSet<string> ValidCategoryIds = new(StringComparer.Ordinal)
+    {
+        "assédio", "fraude", "conduta", "sugestao", "outro"
+    };
+
     public CreateCaseValidator()
     {
         RuleFor(x => x.CategoryId)
-            .NotEmpty().WithMessage("A categoria é obrigatória.");
+            .Must(x => !string.IsNullOrWhiteSpace(x) && ValidCategoryIds.Contains(x))
+            .WithMessage("Selecione uma categoria válida.");
 
         RuleFor(x => x.Title)
-            .NotEmpty().WithMessage("O assunto não pode estar vazio.")
-            .MaximumLength(150).WithMessage("O assunto excedeu o limite máximo de 150 caracteres.");
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .WithMessage("O assunto não pode estar vazio ou conter apenas espaços.")
+            .Must(x => x == null || x.Trim().Length <= 150)
+            .WithMessage("O assunto excedeu o limite máximo de 150 caracteres.");
 
         RuleFor(x => x.Description)
-            .NotEmpty().WithMessage("O relato não pode estar vazio.")
-            .MinimumLength(10).WithMessage("O relato deve ter pelo menos 10 caracteres para ser compreensível.")
-            .MaximumLength(5000).WithMessage("O relato excedeu o limite máximo de 5000 caracteres.");
-
+            .Must(x => !string.IsNullOrWhiteSpace(x))
+            .WithMessage("O relato não pode estar vazio ou conter apenas espaços.")
+            .Must(x => x != null && x.Trim().Length >= 10)
+            .WithMessage("O relato deve ter pelo menos 10 caracteres válidos para ser compreensível.")
+            .Must(x => x == null || x.Trim().Length <= 5000)
+            .WithMessage("O relato excedeu o limite máximo de 5000 caracteres.");
     }
 }
-
 // DTO de saída retornado ao frontend
 public record CreateCaseResponse(string Protocol, string Message);
 
@@ -56,8 +65,13 @@ public static class CreateCaseEndpoint
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
-            // Validação do DTO de entrada
-            var validationResult = await validator.ValidateAsync(request, cancellationToken);
+            var normalizedRequest = request with
+            {
+                Title = NormalizeTitle(request.Title),
+                Description = NormalizeDescription(request.Description)
+            };
+
+            var validationResult = await validator.ValidateAsync(normalizedRequest, cancellationToken);
             if (!validationResult.IsValid)
             {
                 return Results.ValidationProblem(validationResult.ToDictionary());
@@ -71,15 +85,20 @@ public static class CreateCaseEndpoint
             }
 
             // Sanitização contra Stored XSS
-            var sanitizedTitle = SanitizeInput(request.Title);
-            var sanitizedDescription = SanitizeInput(request.Description);
-            var rawCategory = !string.IsNullOrWhiteSpace(request.Category) ? request.Category : request.CategoryId;
-            var sanitizedCategory = SanitizeInput(rawCategory);
+            var sanitizedTitle = SanitizeInput(normalizedRequest.Title);
+            var sanitizedDescription = SanitizeInput(normalizedRequest.Description);
+            var category = request.CategoryId switch
+            {
+                "assédio" => "Assédio",
+                "fraude" => "Fraude",
+                "conduta" => "Conduta",
+                "sugestao" => "Sugestão",
+                "outro" => "Outro",
+                _ => throw new InvalidOperationException("Categoria não validada.")
+            };
 
             // Identificação opcional do usuário
-            var userId = httpContext.User.FindFirst(ClaimTypes.NameIdentifier)?.Value 
-                      ?? httpContext.User.FindFirst("sub")?.Value 
-                      ?? httpContext.User.FindFirst("userId")?.Value;
+            var userId = httpContext.User.GetUserId();
 
             // Geração de protocolo seguro e mascaramento de timestamp para anonimato
             var rawProtocol = ProtocolGenerator.Generate();
@@ -91,15 +110,15 @@ public static class CreateCaseEndpoint
             var newCase = new Case
             {
                 Id = Guid.NewGuid().ToString(),
-                CategoryId = SanitizeInput(request.CategoryId),
-                Category = sanitizedCategory,
+                CategoryId = request.CategoryId,
+                Category = category,
                 Title = sanitizedTitle,
                 Content = sanitizedDescription,
                 Description = sanitizedDescription,
                 PublicProtocolHash = protocolHash,
                 CreatedAtWindow = createdAtWindow,
                 Status = "Recebido",
-                Priority = string.IsNullOrWhiteSpace(request.Priority) ? "Média" : SanitizeInput(request.Priority),
+                Priority = "Média",
                 UserId = userId,
                 CreatedAt = DateTime.UtcNow,
                 UpdatedAt = DateTime.UtcNow
@@ -124,6 +143,25 @@ public static class CreateCaseEndpoint
         var noHtml = Regex.Replace(input, @"<[^>]*>", string.Empty);
 
         return WebUtility.HtmlEncode(noHtml.Trim());
+    }
+
+    private static string NormalizeTitle(string? title) =>
+        string.Join(' ', (title ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private static string NormalizeDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+        {
+            return string.Empty;
+        }
+
+        var normalizedLines = description
+            .Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Replace('\r', '\n')
+            .Split('\n')
+            .Select(line => Regex.Replace(line, @"[ \t]+", " ").Trim());
+
+        return Regex.Replace(string.Join('\n', normalizedLines), @"\n{3,}", "\n\n").Trim();
     }
 
     private static string GetTimeWindow(DateTimeOffset time)
