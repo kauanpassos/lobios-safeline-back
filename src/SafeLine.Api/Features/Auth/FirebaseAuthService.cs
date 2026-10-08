@@ -95,7 +95,8 @@ public class FirebaseAuthService
             RefreshToken: fbResult.refreshToken,
             ExpiresIn: fbResult.expiresIn,
             LocalId: fbResult.localId,
-            Email: fbResult.email
+            Email: fbResult.email,
+            EmailVerified: fbResult.emailVerified
         );
     }
 }

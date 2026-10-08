@@ -11,6 +11,11 @@ public static class DeleteCaseEndpoint
     {
         app.MapDelete("/api/v1/cases/{id}", async (string id, ICaseRepository caseRepository, CancellationToken ct) =>
         {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return Results.BadRequest(new { message = "O identificador do caso é obrigatório." });
+            }
+
             var deleted = await caseRepository.DeleteAsync(id, ct);
 
             if (!deleted)
@@ -20,7 +25,7 @@ public static class DeleteCaseEndpoint
 
             return Results.Ok();
         })
-        .RequireAuthorization()
+        .RequireAuthorization("AdminOnly")
         .WithTags("Cases");
     }
 }

@@ -10,7 +10,7 @@ public static class AssignCaseEndpoint
 {
     public static void MapAssignCaseEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/cases/{id}/assign", [Authorize(Policy = "AdminOnly")] async (
+        app.MapPost("/api/cases/{id}/assign", [Authorize(Roles = "Admin,HR")] async (
             string id,
             [FromBody] AssignCaseRequest request,
             HttpContext httpContext,
@@ -24,27 +24,24 @@ public static class AssignCaseEndpoint
                 return Results.Unauthorized();
             }
 
-            var targetUser = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
-            if (targetUser == null)
-            {
-                return Results.NotFound(new { message = "O usuário de destino não foi encontrado." });
-            }
-
             var existingCase = await caseRepository.GetByIdAsync(id, cancellationToken);
             if (existingCase == null)
             {
                 return Results.NotFound(new { message = "O caso não foi encontrado." });
             }
 
-            try
+            if (string.IsNullOrWhiteSpace(request.UserId))
             {
-                await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
-            }
-            catch (Exception)
-            {
-                return Results.Problem("Ocorreu um erro ao atribuir o caso. Tente novamente.");
+                return Results.BadRequest(new { message = "O identificador do responsável é obrigatório." });
             }
 
+            var targetUser = await userRepository.GetByIdAsync(request.UserId, cancellationToken);
+            if (targetUser == null)
+            {
+                return Results.NotFound(new { message = "O usuário de destino não foi encontrado." });
+            }
+
+            await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
             return Results.Ok(new { message = "Caso atribuído com sucesso." });
         })
         .WithName("AssignCase")

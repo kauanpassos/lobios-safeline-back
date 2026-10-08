@@ -28,7 +28,7 @@ A arquitetura separa regras de negócio, endpoints, infraestrutura e persistênc
 | Google Cloud Firestore | Persistência dos casos |
 | Google Cloud Storage | Armazenamento de anexos |
 | Firebase Authentication / Admin SDK | Autenticação de usuários e integração com Firebase |
-| JWT Bearer | Autorização das rotas administrativas |
+| JWT Bearer | Emissão e validação de tokens para rotas protegidas |
 | Cloudflare Turnstile | Proteção contra automação e bots |
 | FluentValidation | Validação de dados de entrada |
 | Serilog | Logging estruturado |
@@ -86,6 +86,10 @@ src/SafeLine.Api
 
 ## Segurança
 
+### CORS
+
+Em `Development`, a API aceita chamadas HTTP originadas de endereços loopback (`localhost`, `127.0.0.1` e IPv6 local) em qualquer porta, permitindo usar as portas dinâmicas do Vite. Em produção, somente `https://safeline-lobios.web.app` é autorizado.
+
 ### Autenticação e autorização
 
 A API utiliza Firebase para autenticação e JWT Bearer para autorização das rotas administrativas.
@@ -103,9 +107,10 @@ Os tokens validam:
 * Audience.
 * Validade.
 
-As rotas administrativas exigem a policy `AdminOnly` e a role `Admin`.
+As rotas exclusivas de administração exigem a policy `AdminOnly` e a role `Admin`. As contas de RH são provisionadas separadamente por `HrSettings:AuthorizedEmails` e recebem somente a role `HR`. Se um endereço estiver nas duas allowlists, a role `HR` prevalece.
 
-O acesso administrativo também é limitado aos e-mails definidos em `AdminSettings__AuthorizedEmails`.
+O acesso administrativo é limitado aos e-mails definidos em `AdminSettings__AuthorizedEmails`. Não inclua endereços de RH nessa lista.
+Em produção, contas privilegiadas não podem ser criadas pelo cadastro público e só recebem a role após o Firebase confirmar o endereço (`emailVerified`). Cadastre previamente essas contas no provedor de identidade. Em ambiente `Development`, as allowlists locais continuam habilitando as contas mockadas sem verificação para testes.
 
 ### Rate Limiting
 
@@ -164,6 +169,8 @@ As configurações hierárquicas do .NET podem ser definidas por variáveis de a
 | `Firebase__ProjectId`                | Sim                   | ID do projeto Firebase/GCP.                   |
 | `AdminSettings__AuthorizedEmails__0` | Sim                   | E-mail autorizado para acesso administrativo. |
 | `AdminSettings__AuthorizedEmails__1` | Não                   | E-mail administrativo adicional.              |
+| `HrSettings__AuthorizedEmails__0`    | Não                   | E-mail autorizado para o perfil RH.            |
+| `HrSettings__AuthorizedEmails__1`    | Não                   | E-mail RH adicional.                           |
 | `Turnstile__SecretKey`               | Conforme configuração | Chave secreta do Cloudflare Turnstile.        |
 | `ASPNETCORE_URLS`                    | Render                | URL de escuta da aplicação.                   |
 
@@ -230,10 +237,14 @@ Para produção:
 | `POST`  | `/api/auth/login`                 | Público | Autenticação e emissão de JWT.    |
 | `POST`  | `/api/v1/cases`                   | Público | Criação de denúncia.              |
 | `GET`   | `/api/v1/cases/{protocol}`        | Público | Consulta de caso por protocolo.   |
-| `GET`   | `/api/v1/admin/cases?limit=50`    | `Admin` | Listagem paginada de casos.       |
-| `PATCH` | `/api/v1/admin/cases/{id}/status` | `Admin` | Atualização do status de um caso. |
+| `GET`    | `/api/v1/admin/cases?limit=50`                 | `Admin`, `HR` | Lista os casos mais recentes com datas, status, prioridade e atribuições. |
+| `GET`    | `/api/v1/admin/cases/{id}/status-history`      | `Admin`, `HR` | Consulta até 50 alterações recentes de status. |
+| `PATCH`  | `/api/v1/admin/cases/{id}/status`               | `Admin`, `HR` | Atualiza o status e registra o histórico. |
+| `PATCH`  | `/api/v1/admin/cases/{id}/priority`             | `Admin`, `HR` | Atualiza a prioridade do caso. |
+| `POST`   | `/api/cases/{id}/assign`                        | `Admin`, `HR` | Adiciona um responsável ao caso. |
+| `DELETE` | `/api/v1/cases/{id}`                            | `Admin`        | Exclui um caso. |
 
-O parâmetro `limit` da listagem administrativa aceita valores entre `1` e `100`, com valor padrão de `50`.
+O parâmetro `limit` da listagem administrativa aceita valores entre `1` e `100`, com valor padrão de `50`. O dashboard agrega os registros carregados nessa resposta e não representa totais históricos da base.
 
 ## Desenvolvimento
 

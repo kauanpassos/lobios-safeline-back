@@ -8,7 +8,8 @@ public record AuthResponse(
     string RefreshToken,
     string ExpiresIn,
     string LocalId,
-    string Email
+    string Email,
+    bool EmailVerified
 );
 
 internal record FirebaseAuthResponse(
@@ -16,7 +17,8 @@ internal record FirebaseAuthResponse(
     string email,
     string refreshToken,
     string expiresIn,
-    string localId
+    string localId,
+    bool emailVerified
 );
 
 internal record FirebaseErrorDetail(int code, string message);

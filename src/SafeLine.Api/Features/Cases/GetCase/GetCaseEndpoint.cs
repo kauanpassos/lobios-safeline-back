@@ -16,7 +16,9 @@ public record GetCaseResponse(
     string Status,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Priority,
     string CreatedAtWindow,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    DateTime? UpdatedAt,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssignedUserIds
 );
 
 public static class GetCaseEndpoint
@@ -59,7 +61,9 @@ public static class GetCaseEndpoint
                 caseItem.Status,
                 canViewPriority ? caseItem.Priority : null,
                 caseItem.CreatedAtWindow,
-                caseItem.CreatedAt
+                caseItem.CreatedAt,
+                caseItem.UpdatedAt,
+                canViewPriority ? caseItem.AssignedUserIds?.ToArray() ?? Array.Empty<string>() : null
             );
 
             return Results.Ok(response);

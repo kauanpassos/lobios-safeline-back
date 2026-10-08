@@ -4,14 +4,22 @@ using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Cases.ListCases;
 
-// DTO de resposta administrativa
-public record AdminCaseResponse(string Id, string CategoryId, string Title, string Description, string Status, string CreatedAtWindow, DateTime? CreatedAt = null);
+public record AdminCaseResponse(
+    string Id,
+    string CategoryId,
+    string Title,
+    string Description,
+    string Status,
+    string CreatedAtWindow,
+    DateTime CreatedAt,
+    DateTime? UpdatedAt,
+    string Priority,
+    IReadOnlyList<string> AssignedUserIds);
 
 public static class ListCasesEndpoint
 {
     public static void MapListCasesEndpoint(this IEndpointRouteBuilder app)
     {
-        // Rota GET /admin/cases
         app.MapGet("/api/v1/admin/cases", async (
             ICaseRepository repository,
             [FromQuery] int? limit,
@@ -25,7 +33,6 @@ public static class ListCasesEndpoint
 
             var cases = await repository.GetAllAsync(pageSize, cancellationToken);
 
-            // Mapeia as entidades para o DTO de resposta administrativa.
             var response = cases.Select(c => new AdminCaseResponse(
                 c.Id,
                 c.CategoryId,
@@ -33,7 +40,10 @@ public static class ListCasesEndpoint
                 c.Description ?? c.Content ?? string.Empty,
                 c.Status,
                 c.CreatedAtWindow,
-                c.CreatedAt
+                c.CreatedAt,
+                c.UpdatedAt,
+                c.Priority,
+                c.AssignedUserIds?.ToArray() ?? Array.Empty<string>()
             )).ToList();
 
             return Results.Ok(response);
