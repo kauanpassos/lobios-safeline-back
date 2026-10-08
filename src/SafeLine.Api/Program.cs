@@ -26,9 +26,11 @@ using SafeLine.Api.Features.Cases.GetCase;
 using SafeLine.Api.Features.Cases.GetMyCases;
 using SafeLine.Api.Features.Cases.ListCases;
 using SafeLine.Api.Features.Cases.ChangeStatus;
+using SafeLine.Api.Features.Cases.ChangePriority;
 using SafeLine.Api.Features.Cases.AssignCase;
 using SafeLine.Api.Features.Cases.DeleteCase;
-        using SafeLine.Api.Features.Cases.Attachments;
+using SafeLine.Api.Features.Cases.GetStatusHistory;
+using SafeLine.Api.Features.Cases.Attachments;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
@@ -48,9 +50,14 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:5173", "https://safeline-lobios.web.app")
-              .AllowAnyMethod()
-              .AllowAnyHeader();
+        policy.SetIsOriginAllowed(origin =>
+            string.Equals(origin, "https://safeline-lobios.web.app", StringComparison.OrdinalIgnoreCase) ||
+            (builder.Environment.IsDevelopment() &&
+             Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
+             uri.Scheme == Uri.UriSchemeHttp &&
+             uri.IsLoopback))
+            .AllowAnyMethod()
+            .AllowAnyHeader();
     });
 });
 
@@ -181,8 +188,10 @@ app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
 app.MapListCasesEndpoint();
 app.MapChangeStatusEndpoint();
+app.MapChangePriorityEndpoint();
 app.MapAssignCaseEndpoint();
 app.MapDeleteCaseEndpoint();
+app.MapGetStatusHistoryEndpoint();
 app.MapAttachmentEndpoints();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();

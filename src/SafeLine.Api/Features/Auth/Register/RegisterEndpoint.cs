@@ -15,18 +15,30 @@ public static class RegisterEndpoint
             IUserRepository userRepository,
             ITokenService tokenService,
             IConfiguration configuration,
+            IHostEnvironment environment,
             CancellationToken cancellationToken) =>
         {
             try
             {
+                if (!environment.IsDevelopment() && UserRoleResolver.IsPrivilegedEmail(configuration, request.Email))
+                {
+                    return Results.BadRequest(new
+                    {
+                        message = "Contas administrativas e de RH devem ser provisionadas pela equipe responsável."
+                    });
+                }
+
                 var result = await authService.RegisterAsync(request, cancellationToken);
-                var authorizedEmails = configuration.GetSection("AdminSettings:AuthorizedEmails").Get<string[]>() ?? Array.Empty<string>();
                 var user = new User
                 {
                     Id = result.LocalId,
                     Email = result.Email,
                     Name = request.Name,
-                    Role = authorizedEmails.Contains(result.Email, StringComparer.OrdinalIgnoreCase) ? "Admin" : "User"
+                    Role = UserRoleResolver.Resolve(
+                        configuration,
+                        result.Email,
+                        result.EmailVerified,
+                        environment.IsDevelopment())
                 };
 
                 await userRepository.UpsertAsync(user, cancellationToken);

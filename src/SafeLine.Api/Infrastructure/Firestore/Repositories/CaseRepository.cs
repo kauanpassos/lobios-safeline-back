@@ -1,4 +1,5 @@
 using Google.Cloud.Firestore;
+using System.Net;
 using SafeLine.Api.Domain;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
@@ -88,6 +89,29 @@ public class CaseRepository : ICaseRepository
             .ToList();
     }
 
+    public async Task<List<CaseStatusHistory>> GetStatusHistoryAsync(
+        string caseId,
+        int limit,
+        CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "O limite deve estar entre 1 e 100.");
+        }
+
+        var snapshot = await _firestoreDb
+            .Collection(CollectionName)
+            .Document(caseId)
+            .Collection("statusHistory")
+            .OrderByDescending("CreatedAt")
+            .Limit(limit)
+            .GetSnapshotAsync(cancellationToken);
+
+        return snapshot.Documents
+            .Select(document => document.ConvertTo<CaseStatusHistory>())
+            .ToList();
+    }
+
     public async Task UpdateStatusAsync(string id, string previousStatus, string newStatus, string? changedByUserId, CancellationToken cancellationToken)
     {
         var caseRef = _firestoreDb.Collection(CollectionName).Document(id);
@@ -113,6 +137,18 @@ public class CaseRepository : ICaseRepository
         await batch.CommitAsync(cancellationToken);
     }
 
+    public async Task UpdatePriorityAsync(string id, string priority, CancellationToken cancellationToken)
+    {
+        var caseRef = _firestoreDb.Collection(CollectionName).Document(id);
+        var updates = new Dictionary<string, object>
+        {
+            { "Priority", priority },
+            { "UpdatedAt", Timestamp.GetCurrentTimestamp() }
+        };
+
+        await caseRef.UpdateAsync(updates, cancellationToken: cancellationToken);
+    }
+
     public async Task AssignUserAsync(string caseId, string userId, string assignedByUserId, CancellationToken cancellationToken = default)
     {
         var caseRef = _firestoreDb.Collection(CollectionName).Document(caseId);
@@ -136,41 +172,85 @@ public class CaseRepository : ICaseRepository
 
     private static Case MapDocumentToCase(DocumentSnapshot doc)
     {
-        try
+        var data = doc.ToDictionary();
+        var content = GetOptionalString(data, "Content");
+        var description = GetOptionalString(data, "Description") ?? content ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(content) && string.IsNullOrWhiteSpace(description))
         {
-            return doc.ConvertTo<Case>();
+            throw new InvalidDataException($"Case document '{doc.Id}' has no report content.");
         }
-        catch
+
+        var assignedUserIds = new List<string>();
+        if (data.TryGetValue("AssignedUserIds", out var assignedValue) && assignedValue is not null)
         {
-            var dict = doc.ToDictionary();
-            return new Case
+            if (assignedValue is not IEnumerable<object> assignedValues)
             {
-                Id = doc.Id,
-                CategoryId = dict.TryGetValue("CategoryId", out var catId) ? Convert.ToString(catId) ?? "outro" : "outro",
-                Category = dict.TryGetValue("Category", out var cat) ? Convert.ToString(cat) ?? "Outro" : "Outro",
-                Title = dict.TryGetValue("Title", out var title) ? Convert.ToString(title) ?? string.Empty : string.Empty,
-                Content = dict.TryGetValue("Content", out var content) ? Convert.ToString(content) ?? string.Empty : string.Empty,
-                Description = dict.TryGetValue("Description", out var desc) ? Convert.ToString(desc) ?? string.Empty : string.Empty,
-                PublicProtocolHash = dict.TryGetValue("PublicProtocolHash", out var hash) ? Convert.ToString(hash) ?? string.Empty : string.Empty,
-                Status = dict.TryGetValue("Status", out var st) ? Convert.ToString(st) ?? "Recebido" : "Recebido",
-                Priority = dict.TryGetValue("Priority", out var pr) ? Convert.ToString(pr) ?? "Média" : "Média",
-                CreatedAtWindow = dict.TryGetValue("CreatedAtWindow", out var win) ? Convert.ToString(win) ?? "Recente" : "Recente",
-                UserId = dict.TryGetValue("UserId", out var uid) ? Convert.ToString(uid) : null,
-                CreatedAt = ParseDateTimeOrDefault(dict, "CreatedAt"),
-                UpdatedAt = ParseDateTimeOrDefault(dict, "UpdatedAt")
-            };
+                throw new InvalidDataException($"Case document '{doc.Id}' has invalid assigned user data.");
+            }
+
+            foreach (var assignedUserId in assignedValues)
+            {
+                if (assignedUserId is not string userId || string.IsNullOrWhiteSpace(userId))
+                {
+                    throw new InvalidDataException($"Case document '{doc.Id}' has an invalid assigned user.");
+                }
+
+                assignedUserIds.Add(userId);
+            }
         }
+
+        return new Case
+        {
+            Id = doc.Id,
+            CategoryId = WebUtility.HtmlDecode(GetRequiredString(data, doc.Id, "CategoryId")),
+            Category = GetOptionalString(data, "Category") ?? GetRequiredString(data, doc.Id, "CategoryId"),
+            Title = GetOptionalString(data, "Title") ?? description,
+            Content = content ?? description,
+            Description = description,
+            PublicProtocolHash = GetOptionalString(data, "PublicProtocolHash") ?? string.Empty,
+            Status = GetRequiredString(data, doc.Id, "Status"),
+            Priority = GetOptionalString(data, "Priority") ?? "Média",
+            CreatedAtWindow = GetOptionalString(data, "CreatedAtWindow") ?? string.Empty,
+            UserId = GetOptionalString(data, "UserId") ?? GetOptionalString(data, "userId"),
+            AssignedUserIds = assignedUserIds,
+            CreatedAt = ParseRequiredDateTime(data, doc.Id, "CreatedAt"),
+            UpdatedAt = ParseDateTimeOrNull(data, "UpdatedAt")
+        };
     }
 
-    private static DateTime ParseDateTimeOrDefault(Dictionary<string, object> dict, string key)
+    private static string GetRequiredString(Dictionary<string, object> data, string documentId, string key)
     {
-        if (dict.TryGetValue(key, out var val) && val != null)
+        if (GetOptionalString(data, key) is { Length: > 0 } value)
         {
-            if (val is Timestamp ts) return ts.ToDateTime();
-            if (val is DateTime dt) return dt;
-            if (DateTime.TryParse(Convert.ToString(val), out var parsed)) return parsed;
+            return value;
         }
-        return DateTime.UtcNow;
+
+        throw new InvalidDataException($"Case document '{documentId}' is missing required field '{key}'.");
+    }
+
+    private static string? GetOptionalString(Dictionary<string, object> data, string key)
+    {
+        if (!data.TryGetValue(key, out var value) || value is null) return null;
+        if (value is string text) return text;
+        throw new InvalidDataException($"Case field '{key}' must be a string.");
+    }
+
+    private static DateTime ParseRequiredDateTime(Dictionary<string, object> data, string documentId, string key)
+    {
+        if (ParseDateTimeOrNull(data, key) is { } value) return value;
+        throw new InvalidDataException($"Case document '{documentId}' is missing valid timestamp '{key}'.");
+    }
+
+    private static DateTime? ParseDateTimeOrNull(Dictionary<string, object> dict, string key)
+    {
+        if (!dict.TryGetValue(key, out var value) || value is null)
+        {
+            return null;
+        }
+
+        if (value is Timestamp timestamp) return timestamp.ToDateTime();
+        if (value is DateTime dateTime) return dateTime;
+        return DateTime.TryParse(Convert.ToString(value), out var parsed) ? parsed : null;
     }
 
     public async Task<bool> DeleteAsync(string id, CancellationToken cancellationToken = default)

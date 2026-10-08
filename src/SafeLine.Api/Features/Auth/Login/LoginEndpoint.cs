@@ -16,6 +16,7 @@ public static class LoginEndpoint
             [FromServices] ITokenService tokenService,
             [FromServices] IUserRepository userRepository,
             [FromServices] IConfiguration configuration,
+            IHostEnvironment environment,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
@@ -38,7 +39,6 @@ public static class LoginEndpoint
                 return Results.Unauthorized();
             }
 
-            var authorizedEmails = configuration.GetSection("AdminSettings:AuthorizedEmails").Get<string[]>() ?? Array.Empty<string>();
             var user = await userRepository.GetByIdAsync(firebaseResult.LocalId, cancellationToken) ?? new User
             {
                 Id = firebaseResult.LocalId,
@@ -46,7 +46,11 @@ public static class LoginEndpoint
             };
 
             user.Email = firebaseResult.Email;
-            user.Role = authorizedEmails.Contains(firebaseResult.Email, StringComparer.OrdinalIgnoreCase) ? "Admin" : "User";
+            user.Role = UserRoleResolver.Resolve(
+                configuration,
+                firebaseResult.Email,
+                firebaseResult.EmailVerified,
+                environment.IsDevelopment());
             await userRepository.UpsertAsync(user, cancellationToken);
 
             var customToken = tokenService.GenerateToken(user);

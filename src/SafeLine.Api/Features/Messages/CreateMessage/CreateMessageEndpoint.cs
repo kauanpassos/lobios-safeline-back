@@ -1,6 +1,4 @@
-using System.Net;
 using System.Security.Claims;
-using System.Text.RegularExpressions;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Shared;
@@ -11,6 +9,8 @@ public record CreateMessageRequest(string Content);
 
 public static class CreateMessageEndpoint
 {
+    private const int MaxMessageLength = 5000;
+
     public static void MapCreateMessageEndpoint(this IEndpointRouteBuilder app)
     {
         app.MapPost("/api/cases/{caseId}/messages", async (
@@ -24,6 +24,10 @@ public static class CreateMessageEndpoint
             if (string.IsNullOrWhiteSpace(request.Content))
                 return Results.BadRequest(new { message = "O conteúdo da mensagem é obrigatório." });
 
+            var content = request.Content.Trim();
+            if (content.Length > MaxMessageLength)
+                return Results.BadRequest(new { message = $"A mensagem não pode exceder {MaxMessageLength} caracteres." });
+
             var existingCase = await caseRepository.GetByIdAsync(caseId, cancellationToken);
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
@@ -34,12 +38,11 @@ public static class CreateMessageEndpoint
                 return Results.Forbid();
             }
 
-            var userId = user.GetUserId() ?? string.Empty;
-            var role = user.GetUserRole() ?? "Whistleblower";
+            var userId = user.GetUserId();
+            if (string.IsNullOrWhiteSpace(userId))
+                return Results.Unauthorized();
 
-            // Sanitização do conteúdo contra Stored XSS
-            var rawContent = Regex.Replace(request.Content, @"<[^>]*>", string.Empty);
-            var sanitizedContent = WebUtility.HtmlEncode(rawContent.Trim());
+            var role = user.GetUserRole() ?? "User";
 
             var message = new CaseMessage
             {
@@ -48,7 +51,7 @@ public static class CreateMessageEndpoint
                 SenderUserId = userId,
                 SenderRole = role,
                 SenderType = role,
-                Content = sanitizedContent,
+                Content = content,
                 CreatedAt = DateTime.UtcNow,
                 SentAt = DateTime.UtcNow
             };

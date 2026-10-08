@@ -53,7 +53,7 @@ public static class ChangeStatusEndpoint
                 return Results.NotFound(new { Message = "Caso não encontrado." });
             }
         })
-        .RequireAuthorization("AdminOnly")
+        .RequireAuthorization(policy => policy.RequireRole("Admin", "HR"))
         .WithTags("Cases");
     }
 }
