@@ -18,8 +18,11 @@ public record GetCaseResponse(
     string CreatedAtWindow,
     DateTime CreatedAt,
     DateTime? UpdatedAt,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssignedUserIds
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssignedUserIds,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AssignedUserSummary>? AssignedUsers
 );
+
+public record AssignedUserSummary(string Id, string Name);
 
 public static class GetCaseEndpoint
 {
@@ -28,6 +31,7 @@ public static class GetCaseEndpoint
         app.MapGet("/api/v1/cases/{id}", [Authorize] async (
             string id,
             [FromServices] ICaseRepository repository,
+            [FromServices] IUserRepository userRepository,
             HttpContext httpContext,
             CancellationToken cancellationToken) =>
         {
@@ -50,6 +54,16 @@ public static class GetCaseEndpoint
             }
 
             var canViewPriority = CaseAuthorizationHelper.CanViewCasePriority(httpContext.User);
+            var assignedUserIds = canViewPriority
+                ? caseItem.AssignedUserIds?.ToArray() ?? Array.Empty<string>()
+                : null;
+            var assignedUsers = assignedUserIds is null
+                ? null
+                : (await userRepository.GetByIdsAsync(assignedUserIds, cancellationToken))
+                    .Select(user => new AssignedUserSummary(
+                        user.Id,
+                        string.IsNullOrWhiteSpace(user.Name) ? user.Email : user.Name))
+                    .ToArray();
 
             var response = new GetCaseResponse(
                 caseItem.Id,
@@ -63,7 +77,8 @@ public static class GetCaseEndpoint
                 caseItem.CreatedAtWindow,
                 caseItem.CreatedAt,
                 caseItem.UpdatedAt,
-                canViewPriority ? caseItem.AssignedUserIds?.ToArray() ?? Array.Empty<string>() : null
+                assignedUserIds,
+                assignedUsers
             );
 
             return Results.Ok(response);

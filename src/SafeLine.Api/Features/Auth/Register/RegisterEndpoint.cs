@@ -20,6 +20,12 @@ public static class RegisterEndpoint
         {
             try
             {
+                var name = request.Name?.Trim();
+                if (string.IsNullOrWhiteSpace(name))
+                {
+                    return Results.BadRequest(new { message = "O nome é obrigatório." });
+                }
+
                 if (!environment.IsDevelopment() && UserRoleResolver.IsPrivilegedEmail(configuration, request.Email))
                 {
                     return Results.BadRequest(new
@@ -33,7 +39,7 @@ public static class RegisterEndpoint
                 {
                     Id = result.LocalId,
                     Email = result.Email,
-                    Name = request.Name,
+                    Name = name,
                     Role = UserRoleResolver.Resolve(
                         configuration,
                         result.Email,

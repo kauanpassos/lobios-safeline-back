@@ -34,6 +34,7 @@ using SafeLine.Api.Features.Cases.Attachments;
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
+using SafeLine.Api.Features.Users.SearchHrUsers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -196,5 +197,6 @@ app.MapAttachmentEndpoints();
 app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
 app.MapGetMeEndpoint();
+app.MapSearchHrUsersEndpoint();
 
 app.Run();

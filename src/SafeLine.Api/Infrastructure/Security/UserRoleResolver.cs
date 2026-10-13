@@ -6,14 +6,21 @@ public static class UserRoleResolver
         IConfiguration configuration,
         string? email,
         bool emailVerified,
-        bool allowUnverifiedDevelopmentAccounts)
+        bool isDevelopment)
     {
         if (string.IsNullOrWhiteSpace(email))
         {
             return "User";
         }
 
-        if (!emailVerified && !allowUnverifiedDevelopmentAccounts)
+        if (isDevelopment)
+        {
+            return email.Trim().EndsWith("@lobios.com.br", StringComparison.OrdinalIgnoreCase)
+                ? "HR"
+                : "User";
+        }
+
+        if (!emailVerified)
         {
             return "User";
         }
