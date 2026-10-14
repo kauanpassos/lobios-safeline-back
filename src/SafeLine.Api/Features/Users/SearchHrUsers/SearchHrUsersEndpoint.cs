@@ -8,7 +8,7 @@ public static class SearchHrUsersEndpoint
 {
     public static void MapSearchHrUsersEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/admin/users", [Authorize(Roles = "Admin,HR")] async (
+        app.MapGet("/api/v1/admin/users", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
             [FromQuery] string search,
             IUserRepository userRepository,
             CancellationToken cancellationToken) =>

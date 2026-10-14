@@ -1,11 +1,11 @@
 using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
 using SafeLine.Api.Domain.Entities;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Messages.CreateMessage;
-
-public record CreateMessageRequest(string Content);
+public record CreateMessageRequest(string? Id, string Content);
 
 public static class CreateMessageEndpoint
 {
@@ -19,6 +19,7 @@ public static class CreateMessageEndpoint
             ClaimsPrincipal user,
             ICaseRepository caseRepository,
             IMessageRepository messageRepository,
+            IHubContext<ChatHub> hubContext,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Content))
@@ -32,7 +33,7 @@ public static class CreateMessageEndpoint
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
-            // BOLA/IDOR Check
+            // BOLA/IDOR Check protegido pelo helper
             if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
             {
                 return Results.Forbid();
@@ -44,8 +45,11 @@ public static class CreateMessageEndpoint
 
             var role = user.GetUserRole() ?? "User";
 
+            var messageId = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString() : request.Id;
+
             var message = new CaseMessage
             {
+                Id = messageId, // Garante a idempotência
                 CaseId = caseId,
                 UserId = userId,
                 SenderUserId = userId,
@@ -57,6 +61,7 @@ public static class CreateMessageEndpoint
             };
 
             await messageRepository.AddAsync(message, cancellationToken);
+            await hubContext.Clients.Group(caseId).SendAsync("ReceiveMessage", message, cancellationToken);
 
             return Results.Created($"/api/cases/{caseId}/messages/{message.Id}", message);
         })

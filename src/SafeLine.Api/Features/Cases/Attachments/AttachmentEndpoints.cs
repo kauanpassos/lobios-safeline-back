@@ -121,7 +121,7 @@ public static class AttachmentEndpoints
             return Results.Ok(dtos);
         });
 
-        group.MapDelete("/{attachmentId}", [Authorize(Roles = "Admin,HR")] async (
+        group.MapDelete("/{attachmentId}", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
             string caseId,
             string attachmentId,
             ClaimsPrincipal user,

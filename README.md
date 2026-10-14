@@ -107,10 +107,10 @@ Os tokens validam:
 * Audience.
 * Validade.
 
-As rotas exclusivas de administração exigem a policy `AdminOnly` e a role `Admin`. Em produção, as contas de RH são provisionadas separadamente por `HrSettings:AuthorizedEmails` e recebem somente a role `HR`. Se um endereço estiver nas duas allowlists, a role `HR` prevalece.
+As rotas exclusivas de administração exigem a policy `AdminOnly` e a role `Admin`. Em produção, as contas de RH são provisionadas separadamente por `HrSettings:AuthorizedEmails` e recebem a role `HR`, enquanto gestores especializados podem ser provisionados em `HrManagerSettings:AuthorizedEmails` com a role `HR_MANAGER`. Se um endereço estiver em mais de uma allowlist, a precedência é `Admin` > `HR_MANAGER` > `HR` > `User`.
 
 O acesso administrativo é limitado aos e-mails definidos em `AdminSettings__AuthorizedEmails`. Não inclua endereços de RH nessa lista.
-Em produção, contas privilegiadas não podem ser criadas pelo cadastro público e só recebem a role após o Firebase confirmar o endereço (`emailVerified`). Cadastre previamente essas contas no provedor de identidade. Em ambiente `Development`, a role é mockada pelo domínio: qualquer endereço `@lobios.com.br` (incluindo `kauan.passos@lobios.com.br`) recebe `HR`; qualquer outro domínio recebe `User`, sem depender de verificação ou das allowlists locais.
+Em produção, contas privilegiadas não podem ser criadas pelo cadastro público e só recebem a role após o Firebase confirmar o endereço (`emailVerified`). Cadastre previamente essas contas no provedor de identidade. Em ambiente `Development`, a role é mockada pelo domínio: qualquer endereço `@lobios.com.br` (incluindo `kauan.passos@lobios.com.br`) recebe `HR`; quando o endereço também estiver em `HrManagerSettings:AuthorizedEmails`, a role resultante será `HR_MANAGER`; qualquer outro domínio recebe `User`, sem depender de verificação ou das allowlists locais.
 
 ### Rate Limiting
 
