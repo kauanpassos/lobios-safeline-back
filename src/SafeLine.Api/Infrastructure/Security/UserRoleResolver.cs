@@ -13,9 +13,16 @@ public static class UserRoleResolver
             return "User";
         }
 
+        var normalizedEmail = email.Trim();
+
         if (isDevelopment)
         {
-            return email.Trim().EndsWith("@lobios.com.br", StringComparison.OrdinalIgnoreCase)
+            if (IsAuthorizedEmail(configuration, "HrManagerSettings:AuthorizedEmails", normalizedEmail))
+            {
+                return "HR_MANAGER";
+            }
+
+            return normalizedEmail.EndsWith("@lobios.com.br", StringComparison.OrdinalIgnoreCase)
                 ? "HR"
                 : "User";
         }
@@ -25,14 +32,19 @@ public static class UserRoleResolver
             return "User";
         }
 
-        if (IsAuthorizedEmail(configuration, "HrSettings:AuthorizedEmails", email))
-        {
-            return "HR";
-        }
-
-        if (IsAuthorizedEmail(configuration, "AdminSettings:AuthorizedEmails", email))
+        if (IsAuthorizedEmail(configuration, "AdminSettings:AuthorizedEmails", normalizedEmail))
         {
             return "Admin";
+        }
+
+        if (IsAuthorizedEmail(configuration, "HrManagerSettings:AuthorizedEmails", normalizedEmail))
+        {
+            return "HR_MANAGER";
+        }
+
+        if (IsAuthorizedEmail(configuration, "HrSettings:AuthorizedEmails", normalizedEmail))
+        {
+            return "HR";
         }
 
         return "User";
@@ -45,8 +57,10 @@ public static class UserRoleResolver
             return false;
         }
 
-        return IsAuthorizedEmail(configuration, "HrSettings:AuthorizedEmails", email) ||
-               IsAuthorizedEmail(configuration, "AdminSettings:AuthorizedEmails", email);
+        var normalizedEmail = email.Trim();
+        return IsAuthorizedEmail(configuration, "HrSettings:AuthorizedEmails", normalizedEmail) ||
+               IsAuthorizedEmail(configuration, "HrManagerSettings:AuthorizedEmails", normalizedEmail) ||
+               IsAuthorizedEmail(configuration, "AdminSettings:AuthorizedEmails", normalizedEmail);
     }
 
     private static bool IsAuthorizedEmail(IConfiguration configuration, string section, string email)

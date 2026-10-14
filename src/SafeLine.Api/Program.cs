@@ -8,6 +8,7 @@ using Google.Cloud.Firestore;
 using FluentValidation;
 using Serilog;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.SignalR;
 
 using SafeLine.Api.Middlewares;
 
@@ -16,6 +17,7 @@ using SafeLine.Api.Infrastructure.Firestore.Repositories;
 using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Infrastructure.Storage;
+using SafeLine.Api.Shared;
 
 using SafeLine.Api.Features.Auth.Login;
 using SafeLine.Api.Features.Auth.ChangePassword;
@@ -31,6 +33,7 @@ using SafeLine.Api.Features.Cases.AssignCase;
 using SafeLine.Api.Features.Cases.DeleteCase;
 using SafeLine.Api.Features.Cases.GetStatusHistory;
 using SafeLine.Api.Features.Cases.Attachments;
+using SafeLine.Api.Features.Messages; // Namespace do ChatHub
 using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
@@ -38,7 +41,6 @@ using SafeLine.Api.Features.Users.SearchHrUsers;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// Configuração do Serilog
 builder.Host.UseSerilog((context, configuration) =>
     configuration.WriteTo.Console().Enrich.FromLogContext());
 
@@ -46,7 +48,6 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddValidatorsFromAssemblyContaining<CreateCaseValidator>();
 
-// Configuração do CORS (Princípio do Menor Privilégio)
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
@@ -58,11 +59,17 @@ builder.Services.AddCors(options =>
              uri.Scheme == Uri.UriSchemeHttp &&
              uri.IsLoopback))
             .AllowAnyMethod()
-            .AllowAnyHeader();
+            .AllowAnyHeader()
+            .AllowCredentials(); 
     });
 });
 
-// Infraestrutura do Firestore e Repositórios
+builder.Services.AddSignalR();
+
+// Infraestrutura de Segurança do SignalR
+builder.Services.AddSingleton<SignalRConnectionManager>();
+builder.Services.AddSingleton<IUserIdProvider, CustomUserIdProvider>();
+
 builder.Services.AddSingleton<FirestoreProvider>();
 builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
@@ -70,13 +77,11 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
-// Serviços externos e dependências de segurança
 builder.Services.AddSingleton<IStorageService, FirebaseStorageService>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 
-// Configuração da autenticação JWT
 var jwtSecret = builder.Configuration["JwtSettings:Secret"];
 var jwtIssuer = builder.Configuration["JwtSettings:Issuer"];
 var jwtAudience = builder.Configuration["JwtSettings:Audience"];
@@ -109,6 +114,20 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             RoleClaimType = ClaimTypes.Role,
             NameClaimType = ClaimTypes.NameIdentifier
         };
+
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hub/chat"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization(options =>
@@ -123,11 +142,9 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
     options.ForwardLimit = 1;
 });
 
-// Limitador de taxa contra DoS e Força Bruta
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
     options.AddPolicy("StrictPublicPolicy", httpContext =>
     {
         var clientIp = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
@@ -175,15 +192,12 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
-// Endpoint de verificação de saúde
 app.MapGet("/health", () => Results.Ok(new { status = "SafeLine API is running securely." }));
 
-// Rotas de autenticação protegidas por Rate Limiting
 app.MapRegisterEndpoint();
 app.MapLoginEndpoint();
 app.MapChangePasswordEndpoint();
 
-// Rotas de casos, mensagens e anexos
 app.MapCreateCaseEndpoint();
 app.MapGetMyCasesEndpoint();
 app.MapGetCaseEndpoint();
@@ -199,4 +213,15 @@ app.MapCreateMessageEndpoint();
 app.MapGetMeEndpoint();
 app.MapSearchHrUsersEndpoint();
 
+app.MapHub<ChatHub>("/hub/chat");
+
 app.Run();
+
+// Provedor de Id customizado para o SignalR encontrar usuários via JWT
+public class CustomUserIdProvider : IUserIdProvider
+{
+    public string? GetUserId(HubConnectionContext connection)
+    {
+        return connection.User?.GetUserId();
+    }
+}

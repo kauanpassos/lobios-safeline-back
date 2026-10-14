@@ -50,6 +50,7 @@ public static class GetMeEndpoint
         {
             "Admin" => "Admin",
             "HR" => "HR",
+            "HR_MANAGER" => "HR_MANAGER",
             _ => "User"
         };
     }

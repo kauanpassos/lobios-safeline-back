@@ -48,7 +48,7 @@ public static class ListCasesEndpoint
 
             return Results.Ok(response);
         })
-        .RequireAuthorization(new AuthorizeAttribute { Roles = "Admin,HR" })
+        .RequireAuthorization(new AuthorizeAttribute { Roles = "Admin,HR,HR_MANAGER" })
         .WithTags("Cases");
     }
 }

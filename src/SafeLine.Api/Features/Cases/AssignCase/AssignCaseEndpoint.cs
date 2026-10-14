@@ -1,7 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using SafeLine.Api.Features.Messages;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.AssignCase;
@@ -10,12 +13,14 @@ public static class AssignCaseEndpoint
 {
     public static void MapAssignCaseEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/cases/{id}/assign", [Authorize(Roles = "Admin,HR")] async (
+        app.MapPost("/api/cases/{id}/assign", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
             string id,
             [FromBody] AssignCaseRequest request,
             HttpContext httpContext,
             ICaseRepository caseRepository,
             IUserRepository userRepository,
+            IHubContext<ChatHub> hubContext,
+            SignalRConnectionManager connectionManager,
             CancellationToken cancellationToken) =>
         {
             var assignedByUserId = httpContext.User.GetUserId();
@@ -42,6 +47,10 @@ public static class AssignCaseEndpoint
             }
 
             await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
+
+            // Opcional: Avisa o usuário que acabou de ser atribuído em tempo real (se ele estiver online)
+            await hubContext.Clients.User(request.UserId).SendAsync("CaseAssigned", id, cancellationToken);
+
             return Results.Ok(new { message = "Caso atribuído com sucesso." });
         })
         .WithName("AssignCase")
