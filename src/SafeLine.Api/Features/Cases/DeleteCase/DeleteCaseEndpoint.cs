@@ -25,7 +25,7 @@ public static class DeleteCaseEndpoint
 
             return Results.Ok();
         })
-        .RequireAuthorization("AdminOnly")
+        .RequireAuthorization("CasesDelete")
         .WithTags("Cases");
     }
 }

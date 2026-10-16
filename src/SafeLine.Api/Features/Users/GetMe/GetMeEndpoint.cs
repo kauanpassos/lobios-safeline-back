@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
+using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Infrastructure.Interfaces;
 
 namespace SafeLine.Api.Features.Users.GetMe;
@@ -22,20 +23,20 @@ public static class GetMeEndpoint
                 return Results.Unauthorized();
             }
 
-            var user = await userRepository.GetByIdAsync(userId);
+            var user = await userRepository.GetByIdAsync(userId, cancellationToken);
             if (user == null)
             {
                 return Results.NotFound(new { error = "Usuário não encontrado." });
             }
-
-            var roleClaim = httpContext.User.FindFirstValue(ClaimTypes.Role) ?? user.Role;
 
             return Results.Ok(new
             {
                 id = user.Id,
                 name = !string.IsNullOrWhiteSpace(user.Name) ? user.Name : user.Email,
                 email = user.Email,
-                role = MapRole(roleClaim),
+                role = ApplicationAuthorization.GetPrimaryRole(user.Roles),
+                roles = user.Roles,
+                permissions = ApplicationAuthorization.GetEffectivePermissions(user.Roles, user.Permissions),
                 department = user.Department,
                 joinedAt = user.CreatedAt.ToString("o")
             });
@@ -44,14 +45,4 @@ public static class GetMeEndpoint
         .WithTags("Users");
     }
 
-    private static string MapRole(string? role)
-    {
-        return role switch
-        {
-            "Admin" => "Admin",
-            "HR" => "HR",
-            "HR_MANAGER" => "HR_MANAGER",
-            _ => "User"
-        };
-    }
 }

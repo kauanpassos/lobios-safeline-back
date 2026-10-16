@@ -4,8 +4,8 @@ namespace SafeLine.Api.Infrastructure.Security;
 
 public class SignalRConnectionManager
 {
-    // Mapeia o UserId para uma lista de ConnectionIds ativas
     private readonly ConcurrentDictionary<string, HashSet<string>> _userConnections = new();
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, byte>> _connectionGroups = new();
 
     public void AddConnection(string userId, string connectionId)
     {
@@ -18,12 +18,12 @@ public class SignalRConnectionManager
 
     public void RemoveConnection(string userId, string connectionId)
     {
+        _connectionGroups.TryRemove(connectionId, out _);
         if (_userConnections.TryGetValue(userId, out var connections))
         {
             lock (connections)
             {
                 connections.Remove(connectionId);
-                // Limpeza de memória se o usuário fechar todas as abas
                 if (connections.Count == 0)
                 {
                     _userConnections.TryRemove(userId, out _);
@@ -42,5 +42,31 @@ public class SignalRConnectionManager
             }
         }
         return Enumerable.Empty<string>();
+    }
+
+    public void AddToGroup(string connectionId, string groupName) =>
+        _connectionGroups.GetOrAdd(connectionId, _ => new ConcurrentDictionary<string, byte>())
+            .TryAdd(groupName, 0);
+
+    public void RemoveFromGroup(string connectionId, string groupName)
+    {
+        if (_connectionGroups.TryGetValue(connectionId, out var groups))
+        {
+            groups.TryRemove(groupName, out _);
+        }
+    }
+
+    public IReadOnlyDictionary<string, IReadOnlyList<string>> GetUserGroupMemberships(string userId)
+    {
+        var memberships = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var connectionId in GetConnections(userId))
+        {
+            if (_connectionGroups.TryGetValue(connectionId, out var groups))
+            {
+                memberships[connectionId] = groups.Keys.ToArray();
+            }
+        }
+
+        return memberships;
     }
 }

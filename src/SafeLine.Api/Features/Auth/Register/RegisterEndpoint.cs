@@ -14,8 +14,6 @@ public static class RegisterEndpoint
             FirebaseAuthService authService,
             IUserRepository userRepository,
             ITokenService tokenService,
-            IConfiguration configuration,
-            IHostEnvironment environment,
             CancellationToken cancellationToken) =>
         {
             try
@@ -26,25 +24,15 @@ public static class RegisterEndpoint
                     return Results.BadRequest(new { message = "O nome é obrigatório." });
                 }
 
-                if (!environment.IsDevelopment() && UserRoleResolver.IsPrivilegedEmail(configuration, request.Email))
-                {
-                    return Results.BadRequest(new
-                    {
-                        message = "Contas administrativas e de RH devem ser provisionadas pela equipe responsável."
-                    });
-                }
-
                 var result = await authService.RegisterAsync(request, cancellationToken);
                 var user = new User
                 {
                     Id = result.LocalId,
                     Email = result.Email,
+                    EmailVerified = result.EmailVerified,
                     Name = name,
-                    Role = UserRoleResolver.Resolve(
-                        configuration,
-                        result.Email,
-                        result.EmailVerified,
-                        environment.IsDevelopment())
+                    Roles = [ApplicationAuthorization.Collaborator],
+                    AuthorizationVersion = 1
                 };
 
                 await userRepository.UpsertAsync(user, cancellationToken);
@@ -53,7 +41,9 @@ public static class RegisterEndpoint
                 return Results.Ok(new
                 {
                     Token = token,
-                    Role = user.Role,
+                    Role = ApplicationAuthorization.GetPrimaryRole(user.Roles),
+                    Roles = user.Roles,
+                    Permissions = ApplicationAuthorization.GetEffectivePermissions(user.Roles, user.Permissions),
                     UserId = user.Id,
                     Email = user.Email
                 });

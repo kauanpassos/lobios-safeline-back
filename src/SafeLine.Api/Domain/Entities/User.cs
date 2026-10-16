@@ -12,7 +12,16 @@ public class User
     public string Email { get; set; } = string.Empty;
 
     [FirestoreProperty]
-    public string Role { get; set; } = string.Empty;
+    public bool EmailVerified { get; set; }
+
+    [FirestoreProperty]
+    public List<string> Roles { get; set; } = ["COLLABORATOR"];
+
+    [FirestoreProperty]
+    public List<string> Permissions { get; set; } = [];
+
+    [FirestoreProperty]
+    public long AuthorizationVersion { get; set; }
 
     [FirestoreProperty]
     public string? Name { get; set; }

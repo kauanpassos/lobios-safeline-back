@@ -31,7 +31,7 @@ public static class ChangePriorityEndpoint
             await repository.UpdatePriorityAsync(id, request.Priority, cancellationToken);
             return Results.NoContent();
         })
-        .RequireAuthorization(policy => policy.RequireRole("Admin", "HR", "HR_MANAGER"))
+        .RequireAuthorization("CasesManagePriority")
         .WithTags("Cases");
     }
 }

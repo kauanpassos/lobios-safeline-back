@@ -28,15 +28,35 @@ public class TokenService : ITokenService
             throw new InvalidOperationException("JwtSettings:ExpirationInMinutes deve estar entre 1 e 1440.");
         }
         var key = Encoding.UTF8.GetBytes(secret);
+        if (user.Roles.Count == 0 || user.Roles.Any(role => !ApplicationAuthorization.IsAllowedRole(role)))
+        {
+            throw new InvalidOperationException("O usuário não possui papéis persistidos válidos.");
+        }
+        if (user.Roles.Contains(ApplicationAuthorization.Admin, StringComparer.Ordinal) &&
+            (!ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) || !user.EmailVerified))
+        {
+            throw new InvalidOperationException("O papel ADMIN exige a conta administrativa designada com e-mail verificado.");
+        }
+        if (user.Permissions.Any(permission => !ApplicationAuthorization.IsAllowedPermission(permission)))
+        {
+            throw new InvalidOperationException("O usuário possui permissões persistidas inválidas.");
+        }
+
+        var roles = user.Roles.Distinct(StringComparer.Ordinal).ToArray();
+        var permissions = ApplicationAuthorization.GetEffectivePermissions(
+            roles,
+            user.Permissions);
         var claims = new List<Claim>
         {
-            new Claim(ClaimTypes.NameIdentifier, user.Id),
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
+            new Claim("email_verified", user.EmailVerified ? "true" : "false"),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new Claim(ClaimTypes.Role, user.Role),
-            new Claim("role", user.Role)
+            new Claim(ApplicationAuthorization.AuthorizationVersionClaimType, user.AuthorizationVersion.ToString())
         };
+        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
+        claims.AddRange(permissions.Select(permission =>
+            new Claim(ApplicationAuthorization.PermissionClaimType, permission)));
 
         var tokenDescriptor = new SecurityTokenDescriptor
         {

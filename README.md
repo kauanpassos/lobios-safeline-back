@@ -107,10 +107,11 @@ Os tokens validam:
 * Audience.
 * Validade.
 
-As rotas exclusivas de administração exigem a policy `AdminOnly` e a role `Admin`. Em produção, as contas de RH são provisionadas separadamente por `HrSettings:AuthorizedEmails` e recebem a role `HR`, enquanto gestores especializados podem ser provisionados em `HrManagerSettings:AuthorizedEmails` com a role `HR_MANAGER`. Se um endereço estiver em mais de uma allowlist, a precedência é `Admin` > `HR_MANAGER` > `HR` > `User`.
+Os papéis `COLLABORATOR`, `HR`, `HR_ADMIN` e `ADMIN` são persistidos no documento do usuário na coleção `users` do Firestore. O cadastro público cria usuários `COLLABORATOR`; permissões e papéis operacionais não são derivados do domínio do e-mail. As únicas contas autorizadas a receber `ADMIN` são `admin@lobios.com.br` e `kauansilva16ksp@gmail.com`; cada conta precisa autenticar no Firebase com o e-mail verificado. O servidor também remove `ADMIN` de qualquer outra conta durante o login e rejeita tokens `ADMIN` associados a outro endereço.
 
-O acesso administrativo é limitado aos e-mails definidos em `AdminSettings__AuthorizedEmails`. Não inclua endereços de RH nessa lista.
-Em produção, contas privilegiadas não podem ser criadas pelo cadastro público e só recebem a role após o Firebase confirmar o endereço (`emailVerified`). Cadastre previamente essas contas no provedor de identidade. Em ambiente `Development`, a role é mockada pelo domínio: qualquer endereço `@lobios.com.br` (incluindo `kauan.passos@lobios.com.br`) recebe `HR`; quando o endereço também estiver em `HrManagerSettings:AuthorizedEmails`, a role resultante será `HR_MANAGER`; qualquer outro domínio recebe `User`, sem depender de verificação ou das allowlists locais.
+As alterações são feitas pela tela **Acessos e permissões**, localizada entre as telas do RH em `/rh/acessos`, e exigem `ADMIN` ou `HR_ADMIN`. A API correspondente permanece em `/api/v1/admin/claims`. `ADMIN` pode gerenciar os papéis e permissões permitidos de outras contas; o papel `ADMIN` é exclusivo do endereço designado e não pode ser revogado dessa conta. `HR_ADMIN` pode gerenciar apenas contas sem papel `ADMIN`/`HR_ADMIN`, atribuir `HR`/`COLLABORATOR` e gerenciar permissões operacionais autorizadas; não pode criar nem revogar papéis administrativos. Cada alteração é gravada na coleção `userAuthorizationAudit` e incrementa `AuthorizationVersion`, invalidando tokens e removendo conexões SignalR dos grupos.
+
+Antes de usar o painel pela primeira vez, crie e verifique no Firebase Authentication uma das contas administrativas autorizadas; o primeiro login verificado cria ou atualiza o documento persistido com o papel `ADMIN`. Usuários com registros legados sem atribuições válidas são normalizados no próximo login.
 
 ### Rate Limiting
 
@@ -167,10 +168,6 @@ As configurações hierárquicas do .NET podem ser definidas por variáveis de a
 | `JwtSettings__ExpirationInMinutes`   | Não                   | Validade do JWT em minutos.                   |
 | `GCP_CREDENTIALS`                    | Sim                   | JSON da service account do Google Cloud.      |
 | `Firebase__ProjectId`                | Sim                   | ID do projeto Firebase/GCP.                   |
-| `AdminSettings__AuthorizedEmails__0` | Sim                   | E-mail autorizado para acesso administrativo. |
-| `AdminSettings__AuthorizedEmails__1` | Não                   | E-mail administrativo adicional.              |
-| `HrSettings__AuthorizedEmails__0`    | Não                   | E-mail autorizado para o perfil RH.            |
-| `HrSettings__AuthorizedEmails__1`    | Não                   | E-mail RH adicional.                           |
 | `Turnstile__SecretKey`               | Conforme configuração | Chave secreta do Cloudflare Turnstile.        |
 | `ASPNETCORE_URLS`                    | Render                | URL de escuta da aplicação.                   |
 

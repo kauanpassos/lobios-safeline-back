@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using SafeLine.Api.Domain.Entities;
+using SafeLine.Api.Infrastructure.Security;
 
 namespace SafeLine.Api.Shared;
 
@@ -7,47 +8,42 @@ public static class CaseAuthorizationHelper
 {
     public static bool CanViewCasePriority(ClaimsPrincipal user)
     {
-        var role = user.GetUserRole();
-        return string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(role, "HR", StringComparison.OrdinalIgnoreCase) ||
-               string.Equals(role, "HR_MANAGER", StringComparison.OrdinalIgnoreCase) ||
-               user.IsInRole("Admin") ||
-               user.IsInRole("HR") ||
-               user.IsInRole("HR_MANAGER");
+        return ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.ManageCasePriority);
     }
 
     public static bool CanReadCaseDetails(ClaimsPrincipal user, Case caseItem)
     {
         var userId = user.GetUserId();
-        var role = user.GetUserRole();
-
-        // Identifica claramente o papel do usuário
-        var isAdmin = string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase) || user.IsInRole("Admin");
-        var isHrManager = string.Equals(role, "HR_MANAGER", StringComparison.OrdinalIgnoreCase) || user.IsInRole("HR_MANAGER");
-        var isHr = string.Equals(role, "HR", StringComparison.OrdinalIgnoreCase) || user.IsInRole("HR");
-
-        if (isAdmin || isHrManager)
+        if (ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.ReadAllCases))
         {
             return true;
         }
 
-        if (!string.IsNullOrEmpty(userId) && caseItem.UserId == userId)
-        {
-            return true;
-        }
-
-        if (isHr && !string.IsNullOrEmpty(userId))
-        {
-            return caseItem.AssignedUserIds != null && caseItem.AssignedUserIds.Contains(userId);
-        }
-
-        // Bloqueia qualquer outro cenário não previsto
-        return false;
+        return !string.IsNullOrEmpty(userId) &&
+               string.Equals(caseItem.UserId, userId, StringComparison.Ordinal);
     }
 
     public static bool CanAccessCaseInteractions(ClaimsPrincipal user, Case caseItem)
     {
-        // Centraliza a regra de negócio de interações (chat/eventos) com a regra de leitura
-        return CanReadCaseDetails(user, caseItem);
+        return CanReadCaseDetails(user, caseItem) &&
+               ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.ReadMessages);
     }
+
+    public static bool CanWriteCaseInteractions(ClaimsPrincipal user, Case caseItem) =>
+        CanReadCaseDetails(user, caseItem) &&
+        ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.WriteMessages);
+
+    public static bool CanReadCaseAttachments(ClaimsPrincipal user, Case caseItem) =>
+        CanReadCaseDetails(user, caseItem) &&
+        ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.ReadAttachments);
+
+    public static bool CanUploadCaseAttachments(ClaimsPrincipal user, Case caseItem) =>
+        CanReadCaseDetails(user, caseItem) &&
+        ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.UploadAttachments);
+
+    public static bool CanManageCaseStatus(ClaimsPrincipal user) =>
+        ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.ManageCaseStatus);
+
+    public static bool CanAssignCases(ClaimsPrincipal user) =>
+        ApplicationAuthorization.HasPermission(user, ApplicationAuthorization.AssignCases);
 }

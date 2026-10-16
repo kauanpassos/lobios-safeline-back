@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using SafeLine.Api.Infrastructure.Security;
 
 namespace SafeLine.Api.Shared;
 
@@ -11,10 +12,11 @@ public static class ClaimsPrincipalExtensions
             ?? user.FindFirstValue("userId");
     }
 
-    public static string? GetUserRole(this ClaimsPrincipal user)
+    public static string GetUserRole(this ClaimsPrincipal user)
     {
-        return user.FindFirstValue(ClaimTypes.Role)
-            ?? user.FindFirstValue("role")
-            ?? user.FindFirstValue("http://schemas.microsoft.com/ws/2008/06/identity/claims/role");
+        return ApplicationAuthorization.GetPrimaryRole(user.FindAll(ClaimTypes.Role).Select(claim => claim.Value));
     }
+
+    public static IReadOnlyList<string> GetUserRoles(this ClaimsPrincipal user) =>
+        user.FindAll(ClaimTypes.Role).Select(claim => claim.Value).Distinct(StringComparer.Ordinal).ToArray();
 }
