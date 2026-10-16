@@ -14,7 +14,7 @@ public static class GetStatusHistoryEndpoint
 {
     public static void MapGetStatusHistoryEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/api/v1/admin/cases/{id}/status-history", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
+        app.MapGet("/api/v1/admin/cases/{id}/status-history", [Authorize(Policy = "CasesReadAll")] async (
             string id,
             [FromServices] ICaseRepository repository,
             CancellationToken cancellationToken) =>

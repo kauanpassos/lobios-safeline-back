@@ -34,7 +34,7 @@ public static class CreateMessageEndpoint
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check protegido pelo helper
-            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
+            if (!CaseAuthorizationHelper.CanWriteCaseInteractions(user, existingCase))
             {
                 return Results.Forbid();
             }
@@ -43,13 +43,13 @@ public static class CreateMessageEndpoint
             if (string.IsNullOrWhiteSpace(userId))
                 return Results.Unauthorized();
 
-            var role = user.GetUserRole() ?? "User";
+            var role = user.GetUserRole();
 
             var messageId = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString() : request.Id;
 
             var message = new CaseMessage
             {
-                Id = messageId, // Garante a idempotência
+                Id = messageId,
                 CaseId = caseId,
                 UserId = userId,
                 SenderUserId = userId,

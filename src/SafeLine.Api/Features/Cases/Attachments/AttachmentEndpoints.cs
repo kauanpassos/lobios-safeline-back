@@ -47,7 +47,7 @@ public static class AttachmentEndpoints
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check
-            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
+            if (!CaseAuthorizationHelper.CanUploadCaseAttachments(user, existingCase))
                 return Results.Forbid();
 
             // Validação de Magic Bytes
@@ -103,7 +103,7 @@ public static class AttachmentEndpoints
                 return Results.NotFound(new { message = "Caso não encontrado." });
 
             // BOLA/IDOR Check
-            if (!CaseAuthorizationHelper.CanAccessCaseInteractions(user, existingCase))
+            if (!CaseAuthorizationHelper.CanReadCaseAttachments(user, existingCase))
                 return Results.Forbid();
 
             var attachments = await attachmentRepository.GetByCaseIdAsync(caseId, cancellationToken);
@@ -121,7 +121,7 @@ public static class AttachmentEndpoints
             return Results.Ok(dtos);
         });
 
-        group.MapDelete("/{attachmentId}", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
+        group.MapDelete("/{attachmentId}", [Authorize(Policy = "AttachmentsDelete")] async (
             string caseId,
             string attachmentId,
             ClaimsPrincipal user,

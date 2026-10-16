@@ -38,6 +38,7 @@ using SafeLine.Api.Features.Messages.GetMessages;
 using SafeLine.Api.Features.Messages.CreateMessage;
 using SafeLine.Api.Features.Users.GetMe;
 using SafeLine.Api.Features.Users.SearchHrUsers;
+using SafeLine.Api.Features.Users.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -117,6 +118,41 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 
         options.Events = new JwtBearerEvents
         {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal;
+                var userId = principal?.GetUserId();
+                var versionValue = principal?.FindFirstValue(ApplicationAuthorization.AuthorizationVersionClaimType);
+                var userRepository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(versionValue))
+                {
+                    context.Fail("Token sem versão de autorização válida.");
+                    return;
+                }
+
+                var user = await userRepository.GetByIdAsync(userId, context.HttpContext.RequestAborted);
+                if (user is null ||
+                    !ApplicationAuthorization.IsAuthorizationVersionCurrent(
+                        user.AuthorizationVersion, versionValue))
+                {
+                    context.Fail("A sessão foi revogada. Autentique-se novamente.");
+                    return;
+                }
+
+                if (principal?.IsInRole(ApplicationAuthorization.Admin) == true &&
+                    (!user.EmailVerified ||
+                     !string.Equals(
+                         principal.FindFirstValue("email_verified"),
+                         "true",
+                         StringComparison.OrdinalIgnoreCase) ||
+                     !ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) ||
+                     !ApplicationAuthorization.IsDesignatedAdminAccount(
+                         principal.FindFirstValue(ClaimTypes.Email) ??
+                         principal.FindFirstValue("email"))))
+                {
+                    context.Fail("O papel ADMIN está restrito à conta administrativa designada.");
+                }
+            },
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
@@ -133,7 +169,21 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("AdminOnly", policy =>
-        policy.RequireClaim(ClaimTypes.Role, "Admin"));
+        policy.RequireRole(ApplicationAuthorization.Admin));
+    options.AddPolicy("ClaimsAdministration", policy =>
+        policy.RequireRole(ApplicationAuthorization.Admin, ApplicationAuthorization.HrAdmin));
+    options.AddPolicy("CasesReadAll", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.ReadAllCases));
+    options.AddPolicy("CasesManageStatus", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.ManageCaseStatus));
+    options.AddPolicy("CasesManagePriority", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.ManageCasePriority));
+    options.AddPolicy("CasesAssign", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.AssignCases));
+    options.AddPolicy("CasesDelete", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.DeleteCases));
+    options.AddPolicy("AttachmentsDelete", policy =>
+        policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.DeleteAttachments));
 });
 
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -212,6 +262,7 @@ app.MapGetMessagesEndpoint();
 app.MapCreateMessageEndpoint();
 app.MapGetMeEndpoint();
 app.MapSearchHrUsersEndpoint();
+app.MapUserClaimsAdminEndpoints();
 
 app.MapHub<ChatHub>("/hub/chat");
 

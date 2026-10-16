@@ -1,0 +1,39 @@
+@baseUrl = http://localhost:5016
+@token = {{admin-token}}
+@userId = {{target-user-id}}
+
+### Search users (ADMIN sees all; HR_ADMIN sees manageable users only)
+GET {{baseUrl}}/api/v1/admin/claims/users?search=&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### Read one user's persisted roles and permissions
+GET {{baseUrl}}/api/v1/admin/claims/users/{{userId}}
+Authorization: Bearer {{token}}
+
+### Grant an HR role (ADMIN or HR_ADMIN, subject to scope)
+POST {{baseUrl}}/api/v1/admin/claims/users/{{userId}}/roles/HR
+Authorization: Bearer {{token}}
+
+### Revoke the HR role
+DELETE {{baseUrl}}/api/v1/admin/claims/users/{{userId}}/roles/HR
+Authorization: Bearer {{token}}
+
+### Grant a permitted operational permission
+POST {{baseUrl}}/api/v1/admin/claims/users/{{userId}}/permissions/messages.read
+Authorization: Bearer {{token}}
+
+### Revoke that permission
+DELETE {{baseUrl}}/api/v1/admin/claims/users/{{userId}}/permissions/messages.read
+Authorization: Bearer {{token}}
+
+### Read audit for a selected user (required for HR_ADMIN)
+GET {{baseUrl}}/api/v1/admin/claims/audit?userId={{userId}}&page=1&pageSize=50
+Authorization: Bearer {{token}}
+
+### Invalid role (expected 400)
+POST {{baseUrl}}/api/v1/admin/claims/users/{{userId}}/roles/SUPER_ADMIN
+Authorization: Bearer {{token}}
+
+### Missing user (expected 404)
+GET {{baseUrl}}/api/v1/admin/claims/users/missing-user-id
+Authorization: Bearer {{token}}

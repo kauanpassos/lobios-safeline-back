@@ -15,8 +15,6 @@ public static class LoginEndpoint
             [FromServices] FirebaseAuthService firebaseAuth,
             [FromServices] ITokenService tokenService,
             [FromServices] IUserRepository userRepository,
-            [FromServices] IConfiguration configuration,
-            IHostEnvironment environment,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
@@ -39,26 +37,65 @@ public static class LoginEndpoint
                 return Results.Unauthorized();
             }
 
-            var user = await userRepository.GetByIdAsync(firebaseResult.LocalId, cancellationToken) ?? new User
+            var existingUser = await userRepository.GetByIdAsync(firebaseResult.LocalId, cancellationToken);
+            var user = existingUser ?? new User
             {
                 Id = firebaseResult.LocalId,
-                Email = firebaseResult.Email
+                Email = firebaseResult.Email,
+                Roles = [ApplicationAuthorization.Collaborator],
+                AuthorizationVersion = 1
             };
 
             user.Email = firebaseResult.Email;
-            user.Role = UserRoleResolver.Resolve(
-                configuration,
-                firebaseResult.Email,
-                firebaseResult.EmailVerified,
-                environment.IsDevelopment());
-            await userRepository.UpsertAsync(user, cancellationToken);
+            var resetAuthorization = existingUser is null ||
+                user.AuthorizationVersion == 0 ||
+                user.Roles.Count == 0 ||
+                user.Roles.Any(role => !ApplicationAuthorization.IsAllowedRole(role)) ||
+                user.Permissions.Any(permission => !ApplicationAuthorization.IsAllowedPermission(permission));
+            if (resetAuthorization)
+            {
+                user.Roles = [ApplicationAuthorization.Collaborator];
+                user.Permissions = [];
+                user.AuthorizationVersion = existingUser is null || existingUser.AuthorizationVersion == 0
+                    ? 1
+                    : checked(existingUser.AuthorizationVersion + 1);
+            }
+
+            var previousRoles = user.Roles.ToArray();
+            var emailVerificationChanged = user.EmailVerified != firebaseResult.EmailVerified;
+            user.EmailVerified = firebaseResult.EmailVerified;
+            user.Roles = ApplicationAuthorization.NormalizeRolesForAccount(
+                user.Email,
+                user.Roles,
+                firebaseResult.EmailVerified).ToList();
+            var rolesChanged = !previousRoles.ToHashSet(StringComparer.Ordinal)
+                .SetEquals(user.Roles);
+            var authorizationChanged = rolesChanged ||
+                (emailVerificationChanged &&
+                 ApplicationAuthorization.IsDesignatedAdminAccount(user.Email));
+            if (authorizationChanged && existingUser is not null && !resetAuthorization)
+            {
+                user.AuthorizationVersion = checked(user.AuthorizationVersion + 1);
+            }
+
+            user.UpdatedAt = DateTime.UtcNow;
+            if (resetAuthorization || rolesChanged || emailVerificationChanged)
+            {
+                await userRepository.UpsertAsync(user, cancellationToken);
+            }
+            else
+            {
+                await userRepository.UpdateEmailAsync(user.Id, user.Email, cancellationToken);
+            }
 
             var customToken = tokenService.GenerateToken(user);
 
             return Results.Ok(new 
             { 
                 Token = customToken,
-                Role = user.Role,
+                Role = ApplicationAuthorization.GetPrimaryRole(user.Roles),
+                Roles = user.Roles,
+                Permissions = ApplicationAuthorization.GetEffectivePermissions(user.Roles, user.Permissions),
                 UserId = user.Id,
                 Email = user.Email
             });

@@ -13,7 +13,7 @@ public static class AssignCaseEndpoint
 {
     public static void MapAssignCaseEndpoint(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/api/cases/{id}/assign", [Authorize(Roles = "Admin,HR,HR_MANAGER")] async (
+        app.MapPost("/api/cases/{id}/assign", [Authorize(Policy = "CasesAssign")] async (
             string id,
             [FromBody] AssignCaseRequest request,
             HttpContext httpContext,
@@ -48,7 +48,6 @@ public static class AssignCaseEndpoint
 
             await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
 
-            // Opcional: Avisa o usuário que acabou de ser atribuído em tempo real (se ele estiver online)
             await hubContext.Clients.User(request.UserId).SendAsync("CaseAssigned", id, cancellationToken);
 
             return Results.Ok(new { message = "Caso atribuído com sucesso." });

@@ -17,9 +17,10 @@ internal record FirebaseAuthResponse(
     string email,
     string refreshToken,
     string expiresIn,
-    string localId,
-    bool emailVerified
+    string localId
 );
 
 internal record FirebaseErrorDetail(int code, string message);
 internal record FirebaseErrorResponse(FirebaseErrorDetail error);
+internal record FirebaseAccountLookupResponse(List<FirebaseAccountLookupUser>? users);
+internal record FirebaseAccountLookupUser(string localId, bool emailVerified);
