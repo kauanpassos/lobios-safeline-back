@@ -223,6 +223,14 @@ public static class UserClaimsAdminEndpoints
             return Results.BadRequest(new { message = "Papel ou permissão inválidos para este operador." });
         }
 
+        var requiredPermission = assignmentType == "role"
+            ? ApplicationAuthorization.ManageUserRoles
+            : ApplicationAuthorization.ManageUserPermissions;
+        if (!operatorUser.HasClaim(ApplicationAuthorization.PermissionClaimType, requiredPermission))
+        {
+            return Results.Forbid();
+        }
+
         var target = await userRepository.GetByIdAsync(userId, cancellationToken);
         if (target is null) return Results.NotFound(new { message = "Usuário não encontrado." });
         if (!ApplicationAuthorization.CanModifyTarget(

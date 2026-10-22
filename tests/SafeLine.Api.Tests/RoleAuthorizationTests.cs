@@ -116,9 +116,18 @@ public class RoleAuthorizationTests
         user.Email = ApplicationAuthorization.DevelopmentAdminEmail;
         user.EmailVerified = true;
         var token = new TokenService(BuildTokenConfiguration()).GenerateToken(user);
+        var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.ToArray();
         Assert.Contains(
-            new JwtSecurityTokenHandler().ReadJwtToken(token).Claims,
+            claims,
             claim => claim.Type == "role" && claim.Value == ApplicationAuthorization.Admin);
+        Assert.Contains(
+            claims,
+            claim => claim.Type == ApplicationAuthorization.PermissionClaimType &&
+                     claim.Value == ApplicationAuthorization.ManageUserRoles);
+        Assert.Contains(
+            claims,
+            claim => claim.Type == ApplicationAuthorization.PermissionClaimType &&
+                     claim.Value == ApplicationAuthorization.ManageUserPermissions);
     }
 
     [Fact]
@@ -145,6 +154,17 @@ public class RoleAuthorizationTests
         Assert.Equal(1, claims.Count(claim =>
             claim.Type == ApplicationAuthorization.PermissionClaimType &&
             claim.Value == ApplicationAuthorization.ReadMessages));
+
+        // HR does NOT get claims management permissions (those are HR_MANAGER/HR_ADMIN only)
+        var hrEffective = ApplicationAuthorization.GetEffectivePermissions([ApplicationAuthorization.Hr], []);
+        Assert.DoesNotContain(ApplicationAuthorization.ManageUserRoles, hrEffective);
+        Assert.DoesNotContain(ApplicationAuthorization.ManageUserPermissions, hrEffective);
+
+        // HR_MANAGER DOES get claims management permissions
+        var hrManagerEffective = ApplicationAuthorization.GetEffectivePermissions([ApplicationAuthorization.HrManager], []);
+        Assert.Contains(ApplicationAuthorization.ManageUserRoles, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ManageUserPermissions, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ReadAllCases, hrManagerEffective);
     }
 
     [Fact]
@@ -180,6 +200,17 @@ public class RoleAuthorizationTests
         string[] adminRoles = [ApplicationAuthorization.Admin];
         Assert.True(ApplicationAuthorization.CanManageRole(adminRoles, ApplicationAuthorization.Admin));
         Assert.True(ApplicationAuthorization.CanManagePermission(adminRoles, ApplicationAuthorization.DeleteCases));
+        var adminPermissions = ApplicationAuthorization.GetEffectivePermissions(adminRoles, []);
+        Assert.Contains(ApplicationAuthorization.ManageUserRoles, adminPermissions);
+        Assert.Contains(ApplicationAuthorization.ManageUserPermissions, adminPermissions);
+        Assert.Contains(ApplicationAuthorization.ManageUserRoles, ApplicationAuthorization.GetEffectivePermissions(
+            [ApplicationAuthorization.HrAdmin], []));
+        Assert.Contains(ApplicationAuthorization.ManageUserPermissions, ApplicationAuthorization.GetEffectivePermissions(
+            [ApplicationAuthorization.HrAdmin], []));
+        Assert.False(ApplicationAuthorization.CanAssignPermissionToTarget(
+            adminRoles,
+            [ApplicationAuthorization.Collaborator],
+            ApplicationAuthorization.ManageUserRoles));
     }
 
     [Fact]
@@ -194,7 +225,7 @@ public class RoleAuthorizationTests
         var rolesWithHr = ApplicationAuthorization.ChangeAssignment(
             user, "role", ApplicationAuthorization.Hr, true);
         Assert.Equal(
-            [ApplicationAuthorization.Collaborator, ApplicationAuthorization.Hr],
+            [ApplicationAuthorization.Hr],
             rolesWithHr);
 
         var permissionsWithRead = ApplicationAuthorization.ChangeAssignment(
@@ -206,7 +237,7 @@ public class RoleAuthorizationTests
         Assert.Equal(
             [ApplicationAuthorization.Collaborator],
             ApplicationAuthorization.ChangeAssignment(
-                user, "role", ApplicationAuthorization.Hr, false));
+                user, "role", ApplicationAuthorization.Collaborator, true));
         Assert.Empty(ApplicationAuthorization.ChangeAssignment(
             user, "permission", ApplicationAuthorization.ReadMessages, false));
         Assert.Throws<InvalidOperationException>(() =>
@@ -255,6 +286,149 @@ public class RoleAuthorizationTests
 
         Assert.True(CaseAuthorizationHelper.CanReadCaseDetails(principal, caseItem));
         Assert.True(CaseAuthorizationHelper.CanAccessCaseInteractions(principal, caseItem));
+    }
+
+    [Fact]
+    public void HrManagerHasCaseAssignmentAndClaimsManagement_WhileHrDoesNot()
+    {
+        var hrEffective = ApplicationAuthorization.GetEffectivePermissions([ApplicationAuthorization.Hr], []);
+        var hrManagerEffective = ApplicationAuthorization.GetEffectivePermissions([ApplicationAuthorization.HrManager], []);
+
+        // HR can investigate and manage status/priority, but CANNOT assign cases or manage claims
+        Assert.Contains(ApplicationAuthorization.ReadAllCases, hrEffective);
+        Assert.Contains(ApplicationAuthorization.ManageCaseStatus, hrEffective);
+        Assert.Contains(ApplicationAuthorization.ManageCasePriority, hrEffective);
+        Assert.DoesNotContain(ApplicationAuthorization.AssignCases, hrEffective);
+        Assert.DoesNotContain(ApplicationAuthorization.ManageUserRoles, hrEffective);
+        Assert.DoesNotContain(ApplicationAuthorization.ManageUserPermissions, hrEffective);
+
+        // HR_MANAGER CAN assign cases and manage claims within authorized scope
+        Assert.Contains(ApplicationAuthorization.AssignCases, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ManageUserRoles, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ManageUserPermissions, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ReadAllCases, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ManageCaseStatus, hrManagerEffective);
+        Assert.Contains(ApplicationAuthorization.ManageCasePriority, hrManagerEffective);
+
+        // HR_MANAGER cannot delete cases or attachments (exclusive to ADMIN)
+        Assert.DoesNotContain(ApplicationAuthorization.DeleteCases, hrManagerEffective);
+        Assert.DoesNotContain(ApplicationAuthorization.DeleteAttachments, hrManagerEffective);
+    }
+
+    [Fact]
+    public void RoleDemotionSanitizesIncompatiblePermissionsAndExcludesThemFromJwt()
+    {
+        var permissionsBeforeDemotion = new[]
+        {
+            ApplicationAuthorization.ReadAllCases,
+            ApplicationAuthorization.AssignCases,
+            ApplicationAuthorization.ReadMessages
+        };
+
+        // 1. SanitizePermissionsForRoles removes case management permissions for COLLABORATOR
+        var sanitized = ApplicationAuthorization.SanitizePermissionsForRoles(
+            permissionsBeforeDemotion,
+            [ApplicationAuthorization.Collaborator]);
+
+        Assert.DoesNotContain(ApplicationAuthorization.ReadAllCases, sanitized);
+        Assert.DoesNotContain(ApplicationAuthorization.AssignCases, sanitized);
+        Assert.Contains(ApplicationAuthorization.ReadMessages, sanitized);
+
+        // 2. Defense in depth: GetEffectivePermissions ignores incompatible residual permissions
+        var effective = ApplicationAuthorization.GetEffectivePermissions(
+            [ApplicationAuthorization.Collaborator],
+            permissionsBeforeDemotion);
+
+        Assert.DoesNotContain(ApplicationAuthorization.ReadAllCases, effective);
+        Assert.DoesNotContain(ApplicationAuthorization.AssignCases, effective);
+        Assert.Contains(ApplicationAuthorization.ReadMessages, effective);
+
+        // 3. JWT generated for demoted user with residual DB permissions NEVER contains incompatible claims
+        var user = new User
+        {
+            Id = "demoted-user",
+            Email = "demoted@example.test",
+            Roles = [ApplicationAuthorization.Collaborator],
+            Permissions = permissionsBeforeDemotion.ToList(),
+            AuthorizationVersion = 2
+        };
+
+        var token = new TokenService(BuildTokenConfiguration()).GenerateToken(user);
+        var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.ToArray();
+
+        var permissionClaims = claims
+            .Where(c => c.Type == ApplicationAuthorization.PermissionClaimType)
+            .Select(c => c.Value)
+            .ToArray();
+
+        Assert.DoesNotContain(ApplicationAuthorization.ReadAllCases, permissionClaims);
+        Assert.DoesNotContain(ApplicationAuthorization.AssignCases, permissionClaims);
+        Assert.Contains(ApplicationAuthorization.ReadMessages, permissionClaims);
+    }
+
+    [Fact]
+    public void IsEligibleCaseAssigneeRejectsCollaboratorAndAdmin()
+    {
+        Assert.True(ApplicationAuthorization.IsEligibleCaseAssignee([ApplicationAuthorization.Hr]));
+        Assert.True(ApplicationAuthorization.IsEligibleCaseAssignee([ApplicationAuthorization.HrManager]));
+        Assert.True(ApplicationAuthorization.IsEligibleCaseAssignee([ApplicationAuthorization.HrAdmin]));
+
+        // Collaborators and Admins cannot be assigned as case agents
+        Assert.False(ApplicationAuthorization.IsEligibleCaseAssignee([ApplicationAuthorization.Collaborator]));
+        Assert.False(ApplicationAuthorization.IsEligibleCaseAssignee([ApplicationAuthorization.Admin]));
+        Assert.False(ApplicationAuthorization.IsEligibleCaseAssignee([]));
+        Assert.False(ApplicationAuthorization.IsEligibleCaseAssignee(null));
+    }
+
+    [Fact]
+    public void ChangeAssignmentRejectsIncompatiblePermissions()
+    {
+        var collaboratorUser = new User
+        {
+            Id = "collab-1",
+            Email = "collab@example.test",
+            Roles = [ApplicationAuthorization.Collaborator],
+            Permissions = []
+        };
+
+        // Collaborator cannot be assigned case management or admin claims
+        Assert.Throws<InvalidOperationException>(() =>
+            ApplicationAuthorization.ChangeAssignment(
+                collaboratorUser, "permission", ApplicationAuthorization.ReadAllCases, true));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ApplicationAuthorization.ChangeAssignment(
+                collaboratorUser, "permission", ApplicationAuthorization.AssignCases, true));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ApplicationAuthorization.ChangeAssignment(
+                collaboratorUser, "permission", ApplicationAuthorization.ManageUserRoles, true));
+
+        Assert.Throws<InvalidOperationException>(() =>
+            ApplicationAuthorization.ChangeAssignment(
+                collaboratorUser, "permission", ApplicationAuthorization.DeleteCases, true));
+
+        // Permissões compatíveis (mensageria/anexos) são aceitas
+        var updated = ApplicationAuthorization.ChangeAssignment(
+            collaboratorUser, "permission", ApplicationAuthorization.ReadMessages, true);
+        Assert.Contains(ApplicationAuthorization.ReadMessages, updated);
+    }
+
+    [Fact]
+    public void HrManagerScopeIsRestrictedToHrAndCollaboratorTargets()
+    {
+        string[] hrManagerRoles = [ApplicationAuthorization.HrManager];
+
+        Assert.True(ApplicationAuthorization.CanManageRole(hrManagerRoles, ApplicationAuthorization.Hr));
+        Assert.True(ApplicationAuthorization.CanManageRole(hrManagerRoles, ApplicationAuthorization.Collaborator));
+        Assert.False(ApplicationAuthorization.CanManageRole(hrManagerRoles, ApplicationAuthorization.HrManager));
+        Assert.False(ApplicationAuthorization.CanManageRole(hrManagerRoles, ApplicationAuthorization.HrAdmin));
+        Assert.False(ApplicationAuthorization.CanManageRole(hrManagerRoles, ApplicationAuthorization.Admin));
+
+        Assert.True(ApplicationAuthorization.CanManageTarget(hrManagerRoles, [ApplicationAuthorization.Hr]));
+        Assert.True(ApplicationAuthorization.CanManageTarget(hrManagerRoles, [ApplicationAuthorization.Collaborator]));
+        Assert.False(ApplicationAuthorization.CanManageTarget(hrManagerRoles, [ApplicationAuthorization.HrManager]));
+        Assert.False(ApplicationAuthorization.CanManageTarget(hrManagerRoles, [ApplicationAuthorization.Admin]));
     }
 
     private static ClaimsPrincipal CreatePrincipal(string userId, string role)

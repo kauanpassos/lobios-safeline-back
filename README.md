@@ -111,7 +111,23 @@ Os papéis `COLLABORATOR`, `HR`, `HR_ADMIN` e `ADMIN` são persistidos no docume
 
 As alterações são feitas pela tela **Acessos e permissões**, localizada entre as telas do RH em `/rh/acessos`, e exigem `ADMIN` ou `HR_ADMIN`. A API correspondente permanece em `/api/v1/admin/claims`. `ADMIN` pode gerenciar os papéis e permissões permitidos de outras contas; o papel `ADMIN` é exclusivo do endereço designado e não pode ser revogado dessa conta. `HR_ADMIN` pode gerenciar apenas contas sem papel `ADMIN`/`HR_ADMIN`, atribuir `HR`/`COLLABORATOR` e gerenciar permissões operacionais autorizadas; não pode criar nem revogar papéis administrativos. Cada alteração é gravada na coleção `userAuthorizationAudit` e incrementa `AuthorizationVersion`, invalidando tokens e removendo conexões SignalR dos grupos.
 
+Os tokens incluem as permissões intrínsecas `claims.roles.manage` e `claims.permissions.manage` para `ADMIN` e `HR_ADMIN`. As operações de mutação verificam a permissão correspondente além do papel e das restrições por usuário; essas permissões são derivadas do papel e não podem ser atribuídas manualmente. Após atualizar a API, entre novamente para emitir um token com as permissões atualizadas.
+
 Antes de usar o painel pela primeira vez, crie e verifique no Firebase Authentication uma das contas administrativas autorizadas; o primeiro login verificado cria ou atualiza o documento persistido com o papel `ADMIN`. Usuários com registros legados sem atribuições válidas são normalizados no próximo login.
+
+Se for necessário provisionar a conta de desenvolvimento antes de conseguir fazer login, o bootstrap explícito pode ser executado localmente. Ele não expõe uma rota HTTP: exige o ambiente `Development`, confirma o UID fixo `Fvq5hS8VTPSLPkSlZHbLzYl2C2R2` por uma variável de ambiente e valida que esse UID pertence a `kauansilva16ksp@gmail.com` no Firebase Authentication. O comando marca o e-mail como verificado no Firebase Auth, define os custom claims administrativos e sincroniza `Roles`, todas as permissões efetivas de `ADMIN`, `EmailVerified` e `AuthorizationVersion` no Firestore.
+
+No PowerShell, a partir de `src\SafeLine.Api`, configure credenciais locais de uma service account que possa atualizar usuários no Firebase Authentication e gravar no Firestore, e execute:
+
+```powershell
+$env:ASPNETCORE_ENVIRONMENT = "Development"
+$env:GOOGLE_APPLICATION_CREDENTIALS = "C:\caminho\seguro\firebase-credentials.json"
+$env:SAFELINE_ADMIN_BOOTSTRAP_CONFIRM = "Fvq5hS8VTPSLPkSlZHbLzYl2C2R2"
+dotnet run --no-launch-profile -- --bootstrap-designated-admin
+Remove-Item Env:SAFELINE_ADMIN_BOOTSTRAP_CONFIRM
+```
+
+Após a mensagem de sucesso, faça login novamente para obter um JWT da aplicação com as novas autorizações. Não habilite nem execute este comando em produção.
 
 ### Rate Limiting
 

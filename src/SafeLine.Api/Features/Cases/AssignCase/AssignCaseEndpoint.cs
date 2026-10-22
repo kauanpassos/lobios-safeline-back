@@ -46,6 +46,11 @@ public static class AssignCaseEndpoint
                 return Results.NotFound(new { message = "O usuário de destino não foi encontrado." });
             }
 
+            if (!ApplicationAuthorization.IsEligibleCaseAssignee(targetUser.Roles))
+            {
+                return Results.BadRequest(new { message = "Casos só podem ser atribuídos a agentes de RH." });
+            }
+
             await caseRepository.AssignUserAsync(id, request.UserId, assignedByUserId, cancellationToken);
 
             await hubContext.Clients.User(request.UserId).SendAsync("CaseAssigned", id, cancellationToken);

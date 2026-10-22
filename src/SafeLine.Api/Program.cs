@@ -73,6 +73,7 @@ builder.Services.AddSingleton<IUserIdProvider, CustomUserIdProvider>();
 
 builder.Services.AddSingleton<FirestoreProvider>();
 builder.Services.AddSingleton<FirestoreDb>(sp => sp.GetRequiredService<FirestoreProvider>().GetDb());
+builder.Services.AddScoped<DesignatedAdminBootstrap>();
 builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
@@ -171,7 +172,7 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("AdminOnly", policy =>
         policy.RequireRole(ApplicationAuthorization.Admin));
     options.AddPolicy("ClaimsAdministration", policy =>
-        policy.RequireRole(ApplicationAuthorization.Admin, ApplicationAuthorization.HrAdmin));
+        policy.RequireRole(ApplicationAuthorization.Admin, ApplicationAuthorization.HrAdmin, ApplicationAuthorization.HrManager));
     options.AddPolicy("CasesReadAll", policy =>
         policy.RequireClaim(ApplicationAuthorization.PermissionClaimType, ApplicationAuthorization.ReadAllCases));
     options.AddPolicy("CasesManageStatus", policy =>
@@ -211,6 +212,22 @@ builder.Services.AddRateLimiter(options =>
 });
 
 var app = builder.Build();
+
+if (args.Contains("--bootstrap-designated-admin", StringComparer.Ordinal))
+{
+    if (!app.Environment.IsDevelopment())
+    {
+        throw new InvalidOperationException(
+            "O bootstrap administrativo só pode ser executado no ambiente Development.");
+    }
+
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider
+        .GetRequiredService<DesignatedAdminBootstrap>()
+        .ExecuteAsync();
+    Console.WriteLine("Bootstrap administrativo concluído. Faça login novamente para receber as novas permissões.");
+    return;
+}
 
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 

@@ -34,9 +34,7 @@ public sealed class UserRepository : IUserRepository
         var normalizedSearch = search.Trim();
         return snapshot.Documents
             .Select(document => document.ConvertTo<User>())
-            .Where(user => user.Roles.Contains("HR", StringComparer.Ordinal) ||
-                           user.Roles.Contains("HR_ADMIN", StringComparer.Ordinal) ||
-                           user.Roles.Contains("ADMIN", StringComparer.Ordinal))
+            .Where(user => ApplicationAuthorization.IsEligibleCaseAssignee(user.Roles))
             .Where(user =>
                 (user.Name?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false) ||
                 user.Email.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase))
@@ -61,7 +59,8 @@ public sealed class UserRepository : IUserRepository
             .Select(document => document.ConvertTo<User>())
             .Where(user => includeAdministrativeTargets ||
                            (!user.Roles.Contains("ADMIN", StringComparer.Ordinal) &&
-                            !user.Roles.Contains("HR_ADMIN", StringComparer.Ordinal)))
+                            !user.Roles.Contains("HR_ADMIN", StringComparer.Ordinal) &&
+                            !user.Roles.Contains("HR_MANAGER", StringComparer.Ordinal)))
             .Where(user => string.IsNullOrEmpty(normalizedSearch) ||
                            user.Email.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ||
                            (user.Name?.Contains(normalizedSearch, StringComparison.OrdinalIgnoreCase) ?? false))
@@ -115,19 +114,37 @@ public sealed class UserRepository : IUserRepository
                 throw new InvalidOperationException("As permissões do usuário foram alteradas em paralelo. Atualize os dados e tente novamente.");
             }
 
-            var assignmentField = assignmentType == "role"
-                ? nameof(User.Roles)
-                : nameof(User.Permissions);
-            var updatedAssignments = ApplicationAuthorization.ChangeAssignment(
-                currentUser,
-                assignmentType,
-                assignmentValue,
-                grant);
-            transaction.Update(userReference, new Dictionary<string, object>
+            var updates = new Dictionary<string, object>
             {
-                [assignmentField] = updatedAssignments,
                 [nameof(User.AuthorizationVersion)] = FieldValue.Increment(1)
-            });
+            };
+
+            if (assignmentType == "role")
+            {
+                var updatedRoles = ApplicationAuthorization.ChangeAssignment(
+                    currentUser,
+                    "role",
+                    assignmentValue,
+                    grant);
+                var sanitizedPermissions = ApplicationAuthorization.SanitizePermissionsForRoles(
+                    currentUser.Permissions,
+                    updatedRoles);
+
+                updates[nameof(User.Roles)] = updatedRoles;
+                updates[nameof(User.Permissions)] = sanitizedPermissions;
+            }
+            else
+            {
+                var updatedPermissions = ApplicationAuthorization.ChangeAssignment(
+                    currentUser,
+                    "permission",
+                    assignmentValue,
+                    grant);
+
+                updates[nameof(User.Permissions)] = updatedPermissions;
+            }
+
+            transaction.Update(userReference, updates);
             transaction.Create(auditReference, new UserAuthorizationAuditEntry
             {
                 ActorUserId = actorUserId,
