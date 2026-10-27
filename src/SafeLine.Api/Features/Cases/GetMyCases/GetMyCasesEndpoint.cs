@@ -7,6 +7,7 @@ namespace SafeLine.Api.Features.Cases.GetMyCases;
 
 public record MyCasesResponse(
     string Id,
+    string Protocol,
     string CategoryId,
     string Category,
     string Title,
@@ -37,6 +38,7 @@ public static class GetMyCasesEndpoint
 
             var response = cases.Select(c => new MyCasesResponse(
                 c.Id,
+                ProtocolGenerator.FormatProtocol(c.Protocol, c.Id),
                 c.CategoryId ?? "outro",
                 string.IsNullOrWhiteSpace(c.Category) ? (c.CategoryId ?? "outro") : c.Category,
                 c.Title ?? c.Content ?? string.Empty,

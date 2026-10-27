@@ -16,4 +16,21 @@ public static class ProtocolGenerator
         // Fatiamento rápido da memória (Ex: 4X9T-M2B1-K9P8)
         return $"{raw.AsSpan(0, 4)}-{raw.AsSpan(4, 4)}-{raw.AsSpan(8, 4)}"; 
     }
+
+    public static string FormatProtocol(string? protocol, string fallbackId)
+    {
+        if (!string.IsNullOrWhiteSpace(protocol) && protocol.Contains('-'))
+        {
+            return protocol.Trim().ToUpperInvariant();
+        }
+
+        var clean = new string((fallbackId ?? string.Empty).Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+        if (clean.Length >= 12)
+        {
+            return $"{clean[..4]}-{clean.Substring(4, 4)}-{clean.Substring(8, 4)}";
+        }
+
+        clean = clean.PadRight(12, 'X');
+        return $"{clean[..4]}-{clean.Substring(4, 4)}-{clean.Substring(8, 4)}";
+    }
 }
