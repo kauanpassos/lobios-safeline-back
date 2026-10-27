@@ -8,6 +8,7 @@ namespace SafeLine.Api.Features.Cases.GetCase;
 
 public record GetCaseResponse(
     string Id,
+    string Protocol,
     string CategoryId,
     string Category,
     string Title,
@@ -67,6 +68,7 @@ public static class GetCaseEndpoint
 
             var response = new GetCaseResponse(
                 caseItem.Id,
+                ProtocolGenerator.FormatProtocol(caseItem.Protocol, caseItem.Id),
                 caseItem.CategoryId,
                 caseItem.Category,
                 caseItem.Title,

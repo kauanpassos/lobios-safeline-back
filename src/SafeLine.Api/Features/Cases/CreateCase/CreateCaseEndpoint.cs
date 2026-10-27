@@ -116,6 +116,7 @@ public static class CreateCaseEndpoint
                 Content = sanitizedDescription,
                 Description = sanitizedDescription,
                 PublicProtocolHash = protocolHash,
+                Protocol = rawProtocol,
                 CreatedAtWindow = createdAtWindow,
                 Status = "Recebido",
                 Priority = "Média",
