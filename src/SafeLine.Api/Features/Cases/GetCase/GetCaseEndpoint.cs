@@ -2,6 +2,7 @@ using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SafeLine.Api.Infrastructure.Interfaces;
+using SafeLine.Api.Infrastructure.Security;
 using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Cases.GetCase;
@@ -20,7 +21,9 @@ public record GetCaseResponse(
     DateTime CreatedAt,
     DateTime? UpdatedAt,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<string>? AssignedUserIds,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AssignedUserSummary>? AssignedUsers
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<AssignedUserSummary>? AssignedUsers,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReporterName,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReporterDepartment
 );
 
 public record AssignedUserSummary(string Id, string Name);
@@ -55,6 +58,9 @@ public static class GetCaseEndpoint
             }
 
             var canViewPriority = CaseAuthorizationHelper.CanViewCasePriority(httpContext.User);
+            var canViewReporter = ApplicationAuthorization.HasPermission(
+                httpContext.User,
+                ApplicationAuthorization.ReadAllCases);
             var assignedUserIds = canViewPriority
                 ? caseItem.AssignedUserIds?.ToArray() ?? Array.Empty<string>()
                 : null;
@@ -65,6 +71,10 @@ public static class GetCaseEndpoint
                         user.Id,
                         string.IsNullOrWhiteSpace(user.Name) ? user.Email : user.Name))
                     .ToArray();
+            var reporterUserId = caseItem.UserId;
+            var reporter = canViewReporter && !string.IsNullOrWhiteSpace(reporterUserId)
+                ? await userRepository.GetByIdAsync(reporterUserId, cancellationToken)
+                : null;
 
             var response = new GetCaseResponse(
                 caseItem.Id,
@@ -80,7 +90,9 @@ public static class GetCaseEndpoint
                 caseItem.CreatedAt,
                 caseItem.UpdatedAt,
                 assignedUserIds,
-                assignedUsers
+                assignedUsers,
+                reporter?.Name,
+                reporter?.Department
             );
 
             return Results.Ok(response);
