@@ -5,7 +5,7 @@ using SafeLine.Api.Infrastructure.Interfaces;
 using SafeLine.Api.Shared;
 
 namespace SafeLine.Api.Features.Messages.CreateMessage;
-public record CreateMessageRequest(string? Id, string Content);
+public record CreateMessageRequest(string Content);
 
 public static class CreateMessageEndpoint
 {
@@ -45,11 +45,9 @@ public static class CreateMessageEndpoint
 
             var role = user.GetUserRole();
 
-            var messageId = string.IsNullOrWhiteSpace(request.Id) ? Guid.NewGuid().ToString() : request.Id;
-
             var message = new CaseMessage
             {
-                Id = messageId,
+                Id = Guid.NewGuid().ToString(),
                 CaseId = caseId,
                 UserId = userId,
                 SenderUserId = userId,

@@ -28,6 +28,10 @@ public class MessageRepository : IMessageRepository
 
         var snapshot = await query.GetSnapshotAsync(cancellationToken);
 
-        return snapshot.Documents.Select(doc => doc.ConvertTo<CaseMessage>()).ToList();
+        return snapshot.Documents
+            .Select(doc => doc.ConvertTo<CaseMessage>())
+            .OrderBy(message => message.CreatedAt)
+            .ThenBy(message => message.Id, StringComparer.Ordinal)
+            .ToList();
     }
 }
