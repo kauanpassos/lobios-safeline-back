@@ -262,7 +262,7 @@ public static class UserClaimsAdminEndpoints
                 cancellationToken);
             if (updated is null) return Results.NotFound(new { message = "Usuário não encontrado." });
 
-            await RevokeSignalRAccessAsync(userId, hubContext, connectionManager, cancellationToken);
+            await NotifyAuthorizationChangedAsync(userId, hubContext, connectionManager, cancellationToken);
             return Results.Ok(ToResponse(updated));
         }
         catch (InvalidOperationException exception)
@@ -280,7 +280,7 @@ public static class UserClaimsAdminEndpoints
             operatorUser.GetUserRoles(),
             target.Roles);
 
-    private static async Task RevokeSignalRAccessAsync(
+    private static async Task NotifyAuthorizationChangedAsync(
         string userId,
         IHubContext<ChatHub> hubContext,
         SignalRConnectionManager connectionManager,
@@ -295,7 +295,7 @@ public static class UserClaimsAdminEndpoints
             }
 
             await hubContext.Clients.Client(connectionId)
-                .SendAsync("AuthorizationRevoked", cancellationToken);
+                .SendAsync("AuthorizationChanged", cancellationToken);
         }
     }
 

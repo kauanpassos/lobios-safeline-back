@@ -80,7 +80,7 @@ public static class ApplicationAuthorization
         IEnumerable<string> roles,
         bool emailVerified)
     {
-        if (IsDesignatedAdminAccount(email))
+        if (IsDesignatedAdminAccount(email) && emailVerified)
         {
             return [Admin];
         }
@@ -118,6 +118,41 @@ public static class ApplicationAuthorization
         string assignmentValue,
         bool grant)
     {
+        if (assignmentType == "role" && grant)
+        {
+            if (!IsAllowedRole(assignmentValue))
+            {
+                throw new ArgumentException("Atribuição de autorização inválida.", nameof(assignmentValue));
+            }
+
+            if (user.Roles.Contains(assignmentValue, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException("A atribuição já existe.");
+            }
+
+            return [assignmentValue];
+        }
+
+        if (assignmentType == "role" && !grant)
+        {
+            if (!IsAllowedRole(assignmentValue))
+            {
+                throw new ArgumentException("Atribuição de autorização inválida.", nameof(assignmentValue));
+            }
+            if (!user.Roles.Contains(assignmentValue, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException("A atribuição não existe.");
+            }
+
+            var remainingRoles = user.Roles
+                .Where(role => !string.Equals(role, assignmentValue, StringComparison.Ordinal))
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            return remainingRoles.Length == 0
+                ? [Collaborator]
+                : remainingRoles;
+        }
+
         var (currentAssignments, isAllowed) = assignmentType switch
         {
             "role" => (user.Roles ?? [], IsAllowedRole(assignmentValue)),

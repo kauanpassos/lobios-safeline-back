@@ -43,6 +43,58 @@ public static class GetMeEndpoint
         })
         .WithName("GetMe")
         .WithTags("Users");
+
+        app.MapPost("/api/v1/users/me/refresh", [Authorize] async (
+            HttpContext httpContext,
+            IUserRepository userRepository,
+            ITokenService tokenService,
+            CancellationToken cancellationToken) =>
+        {
+            var userId = httpContext.User.FindFirstValue(ClaimTypes.NameIdentifier)
+                      ?? httpContext.User.FindFirstValue("sub")
+                      ?? httpContext.User.FindFirstValue("userId");
+
+            if (string.IsNullOrEmpty(userId))
+            {
+                return Results.Unauthorized();
+            }
+
+            var user = await userRepository.GetByIdAsync(userId, cancellationToken);
+            if (user is null)
+            {
+                return Results.Unauthorized();
+            }
+
+            if (user.Roles.Count == 0 ||
+                user.Roles.Any(role => !ApplicationAuthorization.IsAllowedRole(role)))
+            {
+                return Results.Forbid();
+            }
+
+            var normalizedRoles = ApplicationAuthorization.NormalizeRolesForAccount(
+                user.Email,
+                user.Roles,
+                user.EmailVerified).ToList();
+            if (!normalizedRoles.SequenceEqual(user.Roles, StringComparer.Ordinal))
+            {
+                user.Roles = normalizedRoles;
+                user.AuthorizationVersion = checked(user.AuthorizationVersion + 1);
+                await userRepository.UpsertAsync(user, cancellationToken);
+            }
+
+            var token = tokenService.GenerateToken(user);
+            return Results.Ok(new
+            {
+                token,
+                role = ApplicationAuthorization.GetPrimaryRole(user.Roles),
+                roles = user.Roles,
+                permissions = ApplicationAuthorization.GetEffectivePermissions(user.Roles, user.Permissions),
+                userId = user.Id,
+                email = user.Email
+            });
+        })
+        .WithName("RefreshAuthorization")
+        .WithTags("Users");
     }
 
 }

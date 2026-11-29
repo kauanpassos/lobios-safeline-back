@@ -132,16 +132,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 var user = await userRepository.GetByIdAsync(userId, context.HttpContext.RequestAborted);
+                var isAuthorizationRefresh =
+                    HttpMethods.IsPost(context.HttpContext.Request.Method) &&
+                    context.HttpContext.Request.Path.Equals(
+                        "/api/v1/users/me/refresh",
+                        StringComparison.OrdinalIgnoreCase);
                 if (user is null ||
-                    !ApplicationAuthorization.IsAuthorizationVersionCurrent(
-                        user.AuthorizationVersion, versionValue))
+                    (!isAuthorizationRefresh &&
+                     !ApplicationAuthorization.IsAuthorizationVersionCurrent(
+                         user.AuthorizationVersion, versionValue)))
                 {
                     context.Fail("A sessão foi revogada. Autentique-se novamente.");
                     return;
                 }
 
                 if (principal?.IsInRole(ApplicationAuthorization.Admin) == true &&
-                    (!ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) ||
+                    (!user.EmailVerified ||
+                     !string.Equals(
+                         principal.FindFirstValue("email_verified"),
+                         "true",
+                         StringComparison.OrdinalIgnoreCase) ||
+                     !ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) ||
                      !ApplicationAuthorization.IsDesignatedAdminAccount(
                          principal.FindFirstValue(ClaimTypes.Email) ??
                          principal.FindFirstValue("email"))))
