@@ -47,7 +47,7 @@ public static class AttachmentEndpoints
             ICaseRepository caseRepository,
             IAttachmentRepository attachmentRepository,
             IStorageService storageService,
-            ILogger logger,
+            [FromServices] ILogger logger,
             CancellationToken cancellationToken) =>
         {
             if (file == null || file.Length == 0)
