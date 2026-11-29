@@ -17,6 +17,23 @@ public static class AttachmentEndpoints
         ".doc", ".docx", ".xls", ".xlsx", ".txt", ".mp3", ".mp4"
     };
 
+    private static readonly IReadOnlyDictionary<string, string> ContentTypes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        [".pdf"] = "application/pdf",
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".gif"] = "image/gif",
+        [".webp"] = "image/webp",
+        [".doc"] = "application/msword",
+        [".docx"] = "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        [".xls"] = "application/vnd.ms-excel",
+        [".xlsx"] = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        [".txt"] = "text/plain; charset=utf-8",
+        [".mp3"] = "audio/mpeg",
+        [".mp4"] = "video/mp4"
+    };
+
     public static void MapAttachmentEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/cases/{caseId}/attachments")
@@ -30,6 +47,7 @@ public static class AttachmentEndpoints
             ICaseRepository caseRepository,
             IAttachmentRepository attachmentRepository,
             IStorageService storageService,
+            ILogger logger,
             CancellationToken cancellationToken) =>
         {
             if (file == null || file.Length == 0)
@@ -58,35 +76,83 @@ public static class AttachmentEndpoints
             if (!IsValidFileSignature(memoryStream, extension))
                 return Results.BadRequest(new { message = "O conteúdo do arquivo não corresponde à sua extensão (Possível spoofing)." });
 
-            // Envia para o Firebase Storage
-            var storageKey = await storageService.UploadAsync(
-                memoryStream,
-                file.FileName,
-                file.ContentType ?? "application/octet-stream",
-                caseId,
-                cancellationToken
-            );
+            var safeFileName = Path.GetFileName(file.FileName.Replace('\\', '/'));
+            var contentType = ContentTypes[extension];
+            string? storageKey = null;
+            Attachment? attachment = null;
+            var attachmentWriteAttempted = false;
 
-            var attachment = new Attachment
+            try
             {
-                CaseId = caseId,
-                StorageKey = storageKey,
-                FileName = Path.GetFileName(file.FileName),
-                ContentType = file.ContentType ?? "application/octet-stream",
-                FileSize = file.Length,
-                UploadedAt = DateTime.UtcNow
-            };
+                storageKey = await storageService.UploadAsync(
+                    memoryStream,
+                    safeFileName,
+                    contentType,
+                    caseId,
+                    cancellationToken
+                );
 
-            await attachmentRepository.AddAsync(attachment, cancellationToken);
+                attachment = new Attachment
+                {
+                    CaseId = caseId,
+                    StorageKey = storageKey,
+                    FileName = safeFileName,
+                    ContentType = contentType,
+                    FileSize = file.Length,
+                    UploadedAt = DateTime.UtcNow
+                };
 
-            var downloadUrl = await storageService.GetSignedUrlAsync(storageKey, TimeSpan.FromMinutes(15), cancellationToken);
+                attachmentWriteAttempted = true;
+                await attachmentRepository.AddAsync(attachment, cancellationToken);
+                var downloadUrl = await storageService.GetSignedUrlAsync(
+                    storageKey,
+                    TimeSpan.FromMinutes(15),
+                    cancellationToken
+                );
 
-            var response = new AttachmentDto(
-                attachment.Id, attachment.CaseId, attachment.FileName,
-                attachment.ContentType, attachment.FileSize, attachment.UploadedAt, downloadUrl
-            );
+                var response = new AttachmentDto(
+                    attachment.Id,
+                    attachment.CaseId,
+                    attachment.FileName,
+                    attachment.ContentType,
+                    attachment.FileSize,
+                    attachment.UploadedAt,
+                    downloadUrl
+                );
 
-            return Results.Created($"/api/cases/{caseId}/attachments/{attachment.Id}", response);
+                return Results.Created($"/api/cases/{caseId}/attachments/{attachment.Id}", response);
+            }
+            catch (Exception exception)
+            {
+                var storageCleanupCompleted = false;
+                if (storageKey is not null)
+                {
+                    try
+                    {
+                        await storageService.DeleteAsync(storageKey, CancellationToken.None);
+                        storageCleanupCompleted = true;
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        logger.LogError(cleanupException, "Failed to remove stored object for case {CaseId} after upload failure.", caseId);
+                    }
+                }
+
+                if (storageCleanupCompleted && attachmentWriteAttempted && attachment is not null)
+                {
+                    try
+                    {
+                        await attachmentRepository.DeleteAsync(attachment.Id, CancellationToken.None);
+                    }
+                    catch (Exception cleanupException)
+                    {
+                        logger.LogError(cleanupException, "Failed to remove attachment record {AttachmentId} after upload failure.", attachment.Id);
+                    }
+                }
+
+                logger.LogError(exception, "Attachment upload failed for case {CaseId}.", caseId);
+                throw;
+            }
         })
         .DisableAntiforgery();
 
@@ -148,22 +214,47 @@ public static class AttachmentEndpoints
 
     private static bool IsValidFileSignature(Stream stream, string extension)
     {
-        if (stream.Length < 4) return false;
-
+        if (stream.Length > int.MaxValue) return false;
+        stream.Position = 0;
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, leaveOpen: true);
-        var bytes = reader.ReadBytes(4);
+        var bytes = reader.ReadBytes((int)stream.Length);
         stream.Position = 0;
 
-        var hex = BitConverter.ToString(bytes).Replace("-", string.Empty);
-
-        return extension.ToLower() switch
+        return extension.ToLowerInvariant() switch
         {
-            ".pdf" => hex.StartsWith("25504446"), // %PDF
-            ".png" => hex.StartsWith("89504E47"),
-            ".jpg" or ".jpeg" => hex.StartsWith("FFD8FF"),
-            ".docx" or ".xlsx" => hex.StartsWith("504B0304"), // ZIP (Office docs)
-            ".doc" or ".xls" => hex.StartsWith("D0CF11E0"),   // Office antigo
-            _ => true
+            ".pdf" => StartsWith(bytes, 0x25, 0x50, 0x44, 0x46),
+            ".png" => StartsWith(bytes, 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+            ".jpg" or ".jpeg" => StartsWith(bytes, 0xFF, 0xD8, 0xFF),
+            ".gif" => StartsWith(bytes, 0x47, 0x49, 0x46, 0x38) &&
+                      (StartsWith(bytes, 0x47, 0x49, 0x46, 0x38, 0x37, 0x61) ||
+                       StartsWith(bytes, 0x47, 0x49, 0x46, 0x38, 0x39, 0x61)),
+            ".webp" => bytes.Length >= 12 &&
+                       StartsWith(bytes, 0x52, 0x49, 0x46, 0x46) &&
+                       bytes[8] == 0x57 && bytes[9] == 0x45 && bytes[10] == 0x42 && bytes[11] == 0x50,
+            ".docx" or ".xlsx" => StartsWith(bytes, 0x50, 0x4B, 0x03, 0x04),
+            ".doc" or ".xls" => StartsWith(bytes, 0xD0, 0xCF, 0x11, 0xE0),
+            ".txt" => IsValidUtf8(bytes),
+            ".mp3" => StartsWith(bytes, 0x49, 0x44, 0x33) ||
+                      (bytes.Length >= 2 && bytes[0] == 0xFF && (bytes[1] & 0xE0) == 0xE0),
+            ".mp4" => bytes.Length >= 8 && bytes[4] == 0x66 && bytes[5] == 0x74 &&
+                      bytes[6] == 0x79 && bytes[7] == 0x70,
+            _ => false
         };
+    }
+
+    private static bool StartsWith(byte[] bytes, params byte[] signature) =>
+        bytes.AsSpan().StartsWith(signature);
+
+    private static bool IsValidUtf8(byte[] bytes)
+    {
+        try
+        {
+            _ = new System.Text.UTF8Encoding(false, true).GetString(bytes);
+            return bytes.Length > 0;
+        }
+        catch (System.Text.DecoderFallbackException)
+        {
+            return false;
+        }
     }
 }
