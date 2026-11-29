@@ -50,7 +50,7 @@ public class CreateCaseValidator : AbstractValidator<CreateCaseRequest>
     }
 }
 // DTO de saída retornado ao frontend
-public record CreateCaseResponse(string Protocol, string Message);
+public record CreateCaseResponse(string CaseId, string Protocol, string Message);
 
 // Endpoint e lógica de orquestração
 public static class CreateCaseEndpoint
@@ -128,6 +128,7 @@ public static class CreateCaseEndpoint
             await repository.AddAsync(newCase, cancellationToken);
 
             return Results.Ok(new CreateCaseResponse(
+                newCase.Id,
                 rawProtocol,
                 "Denúncia registrada. Guarde este protocolo com segurança, não há como recuperá-lo em caso de perda."
             ));
