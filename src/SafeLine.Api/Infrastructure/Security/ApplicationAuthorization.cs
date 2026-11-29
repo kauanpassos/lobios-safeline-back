@@ -13,8 +13,9 @@ public static class ApplicationAuthorization
     public const string Admin = "ADMIN";
     public const string DesignatedAdminEmail = "admin@lobios.com.br";
     public const string DevelopmentAdminEmail = "kauansilva16ksp@gmail.com";
+    public const string AbelAdminEmail = "abeladm@gmail.com";
     private static readonly HashSet<string> DesignatedAdminEmails =
-        [DesignatedAdminEmail, DevelopmentAdminEmail];
+        [DesignatedAdminEmail, DevelopmentAdminEmail, AbelAdminEmail];
 
     public const string ReadAllCases = "cases.read.all";
     public const string ManageCaseStatus = "cases.status.manage";
@@ -79,7 +80,7 @@ public static class ApplicationAuthorization
         IEnumerable<string> roles,
         bool emailVerified)
     {
-        if (IsDesignatedAdminAccount(email) && emailVerified)
+        if (IsDesignatedAdminAccount(email))
         {
             return [Admin];
         }

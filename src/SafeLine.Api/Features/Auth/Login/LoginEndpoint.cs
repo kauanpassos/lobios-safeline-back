@@ -27,9 +27,9 @@ public static class LoginEndpoint
             {
                 firebaseResult = await firebaseAuth.LoginAsync(request, cancellationToken);
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
-                return Results.Unauthorized();
+                return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status401Unauthorized);
             }
 
             if (string.IsNullOrEmpty(firebaseResult.LocalId))

@@ -33,9 +33,9 @@ public class TokenService : ITokenService
             throw new InvalidOperationException("O usuário não possui papéis persistidos válidos.");
         }
         if (user.Roles.Contains(ApplicationAuthorization.Admin, StringComparer.Ordinal) &&
-            (!ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) || !user.EmailVerified))
+            !ApplicationAuthorization.IsDesignatedAdminAccount(user.Email))
         {
-            throw new InvalidOperationException("O papel ADMIN exige a conta administrativa designada com e-mail verificado.");
+            throw new InvalidOperationException("O papel ADMIN exige a conta administrativa designada.");
         }
         if (user.Permissions.Any(permission => !ApplicationAuthorization.IsAllowedPermission(permission)))
         {

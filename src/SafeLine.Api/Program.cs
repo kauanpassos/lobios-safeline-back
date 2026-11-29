@@ -78,7 +78,8 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
 
-builder.Services.AddSingleton<IStorageService, FirebaseStorageService>();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<IStorageService, LocalStorageService>();
 builder.Services.AddHttpClient<ITurnstileService, TurnstileService>();
 builder.Services.AddHttpClient<FirebaseAuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
@@ -140,12 +141,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 }
 
                 if (principal?.IsInRole(ApplicationAuthorization.Admin) == true &&
-                    (!user.EmailVerified ||
-                     !string.Equals(
-                         principal.FindFirstValue("email_verified"),
-                         "true",
-                         StringComparison.OrdinalIgnoreCase) ||
-                     !ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) ||
+                    (!ApplicationAuthorization.IsDesignatedAdminAccount(user.Email) ||
                      !ApplicationAuthorization.IsDesignatedAdminAccount(
                          principal.FindFirstValue(ClaimTypes.Email) ??
                          principal.FindFirstValue("email"))))

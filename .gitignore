@@ -3,8 +3,10 @@
 ##
 ## Get latest from https://github.com/github/gitignore/blob/main/VisualStudio.gitignore
 
-# User-specific files
-*.rsuser
+# SafeLine Local Storage & Firebase credentials
+*firebase-adminsdk*.json
+firebase-credentials.json
+src/SafeLine.Api/App_Data/
 *.suo
 *.user
 *.userosscache

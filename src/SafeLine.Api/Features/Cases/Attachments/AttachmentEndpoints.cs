@@ -47,9 +47,10 @@ public static class AttachmentEndpoints
             ICaseRepository caseRepository,
             IAttachmentRepository attachmentRepository,
             IStorageService storageService,
-            [FromServices] ILogger logger,
+            ILoggerFactory loggerFactory,
             CancellationToken cancellationToken) =>
         {
+            var logger = loggerFactory.CreateLogger("SafeLine.Api.Features.Cases.Attachments");
             if (file == null || file.Length == 0)
                 return Results.BadRequest(new { message = "Nenhum arquivo foi enviado." });
 
@@ -209,6 +210,34 @@ public static class AttachmentEndpoints
 
             return Results.Ok(new { message = "Anexo removido com sucesso." });
         });
+
+        app.MapGet("/api/cases/attachments/download", (
+            [FromQuery] string key,
+            IWebHostEnvironment environment) =>
+        {
+            if (string.IsNullOrWhiteSpace(key))
+                return Results.BadRequest(new { message = "Chave do arquivo não informada." });
+
+            var storageFolder = Path.Combine(environment.ContentRootPath, "App_Data", "uploads");
+            var relativePath = key.Replace('/', Path.DirectorySeparatorChar);
+            var fullPath = Path.GetFullPath(Path.Combine(storageFolder, relativePath));
+
+            // Previne Directory Traversal
+            if (!fullPath.StartsWith(storageFolder, StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest(new { message = "Caminho de arquivo inválido." });
+
+            if (!File.Exists(fullPath))
+                return Results.NotFound(new { message = "Arquivo não encontrado." });
+
+            var ext = Path.GetExtension(fullPath);
+            var contentType = ContentTypes.TryGetValue(ext, out var ct) ? ct : "application/octet-stream";
+            var fileName = Path.GetFileName(fullPath);
+            // Remove o prefixo guid se existir
+            var cleanFileName = fileName.Contains('_') ? fileName[(fileName.IndexOf('_') + 1)..] : fileName;
+
+            return Results.File(fullPath, contentType, cleanFileName);
+        })
+        .AllowAnonymous();
     }
 
 

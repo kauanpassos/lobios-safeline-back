@@ -23,12 +23,14 @@ public class AttachmentRepository : IAttachmentRepository
     public async Task<List<Attachment>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default)
     {
         var query = _firestoreDb.Collection(CollectionName)
-            .WhereEqualTo("CaseId", caseId)
-            .OrderByDescending("UploadedAt");
+            .WhereEqualTo("CaseId", caseId);
 
         var snapshot = await query.GetSnapshotAsync(cancellationToken);
 
-        return snapshot.Documents.Select(doc => doc.ConvertTo<Attachment>()).ToList();
+        return snapshot.Documents
+            .Select(doc => doc.ConvertTo<Attachment>())
+            .OrderByDescending(a => a.UploadedAt)
+            .ToList();
     }
 
     public async Task<Attachment?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
