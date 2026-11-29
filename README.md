@@ -88,7 +88,7 @@ src/SafeLine.Api
 
 ### CORS
 
-Em `Development`, a API aceita chamadas HTTP originadas de endereços loopback (`localhost`, `127.0.0.1` e IPv6 local) em qualquer porta, permitindo usar as portas dinâmicas do Vite. Em produção, somente `https://safeline-lobios.web.app` é autorizado.
+Em `Development`, a API aceita chamadas HTTP originadas de endereços loopback (`localhost`, `127.0.0.1` e IPv6 local) em qualquer porta, permitindo usar as portas dinâmicas do Vite. Em produção, são aceitas somente as origens HTTPS listadas em `Cors:AllowedOrigins` (`https://safelinelobios.netlify.app` e `https://safeline-lobios.web.app` por padrão). Configure origens adicionais explicitamente; não use curingas.
 
 ### Autenticação e autorização
 
@@ -168,6 +168,8 @@ As configurações hierárquicas do .NET podem ser definidas por variáveis de a
 | `JwtSettings__ExpirationInMinutes`   | Não                   | Validade do JWT em minutos.                   |
 | `GCP_CREDENTIALS`                    | Sim                   | JSON da service account do Google Cloud.      |
 | `Firebase__ProjectId`                | Sim                   | ID do projeto Firebase/GCP.                   |
+| `Firebase__ApiKey`                   | Sim                   | Chave web do projeto Firebase usada pelo Identity Toolkit. |
+| `Cors__AllowedOrigins__0`             | Não                   | Origem do frontend autorizada (sem barra final); sobrescreve a primeira origem padrão. |
 | `Turnstile__SecretKey`               | Conforme configuração | Chave secreta do Cloudflare Turnstile.        |
 | `ASPNETCORE_URLS`                    | Render                | URL de escuta da aplicação.                   |
 
@@ -220,10 +222,12 @@ A aplicação possui `Dockerfile` para execução em plataformas compatíveis, c
 Para produção:
 
 1. Configure as variáveis de ambiente necessárias.
-2. Armazene credenciais exclusivamente como secrets.
-3. Exponha a porta `8080`.
-4. Configure o health check para `GET /health`.
-5. Mantenha o Swagger desabilitado em produção, salvo necessidade específica.
+2. No Render, configure `Cors__AllowedOrigins__0` como `https://safelinelobios.netlify.app` (sem barra final) e confirme `Firebase__ApiKey`, `Firebase__ProjectId`, `JwtSettings__Secret`, `JwtSettings__Issuer`, `JwtSettings__Audience` e `GCP_CREDENTIALS`.
+3. Armazene credenciais exclusivamente como secrets.
+4. Exponha a porta `8080`.
+5. Configure o health check para `GET /health`.
+6. Mantenha o Swagger desabilitado em produção, salvo necessidade específica.
+7. Salve as variáveis e faça um deploy/redeploy do serviço. Depois, valide o preflight e o login a partir da origem Netlify.
 
 ## Endpoints
 

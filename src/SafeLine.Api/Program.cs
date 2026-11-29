@@ -41,6 +41,16 @@ using SafeLine.Api.Features.Users.SearchHrUsers;
 using SafeLine.Api.Features.Users.Claims;
 
 var builder = WebApplication.CreateBuilder(args);
+var allowedCorsOrigins = builder.Configuration
+    .GetSection("Cors:AllowedOrigins")
+    .Get<string[]>() ?? [];
+if (allowedCorsOrigins.Any(origin =>
+        !Uri.TryCreate(origin, UriKind.Absolute, out var uri) ||
+        !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+        !string.Equals(uri.GetLeftPart(UriPartial.Authority), origin, StringComparison.OrdinalIgnoreCase)))
+{
+    throw new InvalidOperationException("Cors:AllowedOrigins deve conter origens HTTPS sem caminho.");
+}
 
 builder.Host.UseSerilog((context, configuration) =>
     configuration.WriteTo.Console().Enrich.FromLogContext());
@@ -54,7 +64,7 @@ builder.Services.AddCors(options =>
     options.AddPolicy("AllowFrontend", policy =>
     {
         policy.SetIsOriginAllowed(origin =>
-            string.Equals(origin, "https://safeline-lobios.web.app", StringComparison.OrdinalIgnoreCase) ||
+            allowedCorsOrigins.Contains(origin, StringComparer.OrdinalIgnoreCase) ||
             (builder.Environment.IsDevelopment() &&
              Uri.TryCreate(origin, UriKind.Absolute, out var uri) &&
              uri.Scheme == Uri.UriSchemeHttp &&
