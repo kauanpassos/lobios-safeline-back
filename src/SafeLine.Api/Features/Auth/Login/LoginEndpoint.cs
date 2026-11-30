@@ -15,6 +15,7 @@ public static class LoginEndpoint
             [FromServices] FirebaseAuthService firebaseAuth,
             [FromServices] ITokenService tokenService,
             [FromServices] IUserRepository userRepository,
+            [FromServices] ILogger<FirebaseAuthService> logger,
             CancellationToken cancellationToken) =>
         {
             if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
@@ -29,6 +30,14 @@ public static class LoginEndpoint
             }
             catch (InvalidOperationException ex)
             {
+                if (ex is FirebaseAuthenticationException firebaseException)
+                {
+                    logger.LogWarning(
+                        "Firebase Authentication failed. HTTP Status: {FirebaseHttpStatus}. Firebase Error Code: {FirebaseErrorCode}.",
+                        firebaseException.FirebaseHttpStatus,
+                        firebaseException.ErrorCode);
+                }
+
                 return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status401Unauthorized);
             }
 

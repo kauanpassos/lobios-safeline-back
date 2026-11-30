@@ -12,7 +12,7 @@ public class FirebaseAuthService
     {
         _httpClient = httpClient;
         _apiKey = configuration["Firebase:ApiKey"]
-                  ?? throw new InvalidOperationException("Firebase ApiKey não configurada.");
+                  ?? string.Empty;
     }
     public async Task<AuthResponse> RegisterAsync(RegisterRequest request, CancellationToken cancellationToken = default)
     {
@@ -56,6 +56,14 @@ public class FirebaseAuthService
 
     private async Task<AuthResponse> SendAuthRequestAsync(string url, object payload, CancellationToken cancellationToken)
     {
+        if (string.IsNullOrWhiteSpace(_apiKey))
+        {
+            throw new FirebaseAuthenticationException(
+                "FIREBASE_API_KEY_NOT_CONFIGURED",
+                0,
+                "O serviço de autenticação está temporariamente indisponível.");
+        }
+
         var jsonContent = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
         var response = await _httpClient.PostAsync(url, jsonContent, cancellationToken);
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -67,19 +75,28 @@ public class FirebaseAuthService
                 var errorObj = JsonSerializer.Deserialize<FirebaseErrorResponse>(responseBody, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 var rawMessage = errorObj?.error?.message ?? string.Empty;
 
-                var translatedMessage = rawMessage switch
+                var userMessage = rawMessage switch
                 {
                     "EMAIL_EXISTS" => "Este e-mail já está cadastrado.",
                     "INVALID_PASSWORD" or "EMAIL_NOT_FOUND" or "INVALID_LOGIN_CREDENTIALS" => "E-mail ou senha incorretos.",
+                    "USER_DISABLED" => "Esta conta está desabilitada.",
                     "WEAK_PASSWORD : Password should be at least 6 characters" => "A senha deve ter pelo menos 6 caracteres.",
+                    "INVALID_API_KEY" or "API_KEY_INVALID" or "MISSING_API_KEY" or "OPERATION_NOT_ALLOWED" =>
+                        "O serviço de autenticação está temporariamente indisponível.",
                     _ => "Falha na autenticação. Verifique os dados inseridos."
                 };
 
-                throw new InvalidOperationException(translatedMessage);
+                throw new FirebaseAuthenticationException(
+                    string.IsNullOrWhiteSpace(rawMessage) ? "UNKNOWN_FIREBASE_AUTH_ERROR" : rawMessage,
+                    (int)response.StatusCode,
+                    userMessage);
             }
             catch (JsonException)
             {
-                throw new InvalidOperationException("Erro de comunicação com o provedor de identidade.");
+                throw new FirebaseAuthenticationException(
+                    "INVALID_FIREBASE_ERROR_RESPONSE",
+                    (int)response.StatusCode,
+                    "Erro de comunicação com o provedor de identidade.");
             }
         }
 
