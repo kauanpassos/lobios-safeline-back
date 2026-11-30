@@ -38,7 +38,8 @@ public class RoleAuthorizationTests
         foreach (var adminEmail in new[]
                  {
                      ApplicationAuthorization.DesignatedAdminEmail,
-                     ApplicationAuthorization.DevelopmentAdminEmail
+                     ApplicationAuthorization.DevelopmentAdminEmail,
+                     ApplicationAuthorization.AbelAdminEmail
                  })
         {
             Assert.Equal(
@@ -53,6 +54,12 @@ public class RoleAuthorizationTests
             [ApplicationAuthorization.Collaborator],
             ApplicationAuthorization.NormalizeRolesForAccount(
                 ApplicationAuthorization.DesignatedAdminEmail,
+                [ApplicationAuthorization.Admin],
+                emailVerified: false));
+        Assert.Equal(
+            [ApplicationAuthorization.Collaborator],
+            ApplicationAuthorization.NormalizeRolesForAccount(
+                ApplicationAuthorization.AbelAdminEmail,
                 [ApplicationAuthorization.Admin],
                 emailVerified: false));
         Assert.Equal(
@@ -92,6 +99,11 @@ public class RoleAuthorizationTests
             false,
             ApplicationAuthorization.Admin,
             grant: true));
+        Assert.False(ApplicationAuthorization.CanAssignRoleToAccount(
+            ApplicationAuthorization.AbelAdminEmail,
+            false,
+            ApplicationAuthorization.Admin,
+            grant: true));
     }
 
     [Fact]
@@ -119,6 +131,11 @@ public class RoleAuthorizationTests
         Assert.Contains(
             new JwtSecurityTokenHandler().ReadJwtToken(token).Claims,
             claim => claim.Type == "role" && claim.Value == ApplicationAuthorization.Admin);
+
+        user.Email = ApplicationAuthorization.AbelAdminEmail;
+        user.EmailVerified = false;
+        Assert.Throws<InvalidOperationException>(() =>
+            new TokenService(BuildTokenConfiguration()).GenerateToken(user));
     }
 
     [Fact]
@@ -194,7 +211,7 @@ public class RoleAuthorizationTests
         var rolesWithHr = ApplicationAuthorization.ChangeAssignment(
             user, "role", ApplicationAuthorization.Hr, true);
         Assert.Equal(
-            [ApplicationAuthorization.Collaborator, ApplicationAuthorization.Hr],
+            [ApplicationAuthorization.Hr],
             rolesWithHr);
 
         var permissionsWithRead = ApplicationAuthorization.ChangeAssignment(
@@ -223,6 +240,36 @@ public class RoleAuthorizationTests
         Assert.False(ApplicationAuthorization.IsAuthorizationVersionCurrent(9, "8"));
         Assert.False(ApplicationAuthorization.IsAuthorizationVersionCurrent(9, null));
         Assert.False(ApplicationAuthorization.IsAuthorizationVersionCurrent(9, "invalid"));
+    }
+
+    [Fact]
+    public void UnverifiedAccountCanReceiveHrRole()
+    {
+        var user = new User
+        {
+            Id = "unverified-hr",
+            Email = "kauanshadow9@gmail.com",
+            EmailVerified = false,
+            Roles = [ApplicationAuthorization.Collaborator],
+            AuthorizationVersion = 2
+        };
+
+        user.Roles = ApplicationAuthorization.ChangeAssignment(
+            user,
+            "role",
+            ApplicationAuthorization.Hr,
+            true).ToList();
+
+        var token = new TokenService(BuildTokenConfiguration()).GenerateToken(user);
+        var claims = new JwtSecurityTokenHandler().ReadJwtToken(token).Claims.ToArray();
+
+        Assert.Contains(claims, claim =>
+            claim.Type == "role" && claim.Value == ApplicationAuthorization.Hr);
+        Assert.Contains(claims, claim =>
+            claim.Type == ApplicationAuthorization.PermissionClaimType &&
+            claim.Value == ApplicationAuthorization.ReadAllCases);
+        Assert.DoesNotContain(claims, claim =>
+            claim.Type == "role" && claim.Value == ApplicationAuthorization.Admin);
     }
 
     [Fact]
