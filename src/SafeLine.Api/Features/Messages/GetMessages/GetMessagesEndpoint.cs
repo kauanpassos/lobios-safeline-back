@@ -11,11 +11,26 @@ public static class GetMessagesEndpoint
     {
         app.MapGet("/api/cases/{caseId}/messages", async (
             string caseId,
+            int? limit,
+            DateTime? beforeCreatedAt,
+            string? beforeId,
             ClaimsPrincipal user,
             ICaseRepository caseRepository,
             IMessageRepository messageRepository,
             CancellationToken cancellationToken) =>
         {
+            if (limit is < 1 or > 100)
+            {
+                return Results.BadRequest(new { message = "O limite deve estar entre 1 e 100." });
+            }
+
+            var hasCursorTimestamp = beforeCreatedAt.HasValue;
+            var hasCursorId = !string.IsNullOrWhiteSpace(beforeId);
+            if (hasCursorTimestamp != hasCursorId || (hasCursorTimestamp && !limit.HasValue))
+            {
+                return Results.BadRequest(new { message = "O cursor deve conter data e identificador e requer um limite." });
+            }
+
             var existingCase = await caseRepository.GetByIdAsync(caseId, cancellationToken);
             if (existingCase == null)
                 return Results.NotFound(new { message = "Caso não encontrado." });
@@ -26,7 +41,12 @@ public static class GetMessagesEndpoint
                 return Results.Forbid();
             }
 
-            var messages = await messageRepository.GetByCaseIdAsync(caseId, cancellationToken);
+            var messages = await messageRepository.GetByCaseIdAsync(
+                caseId,
+                limit,
+                beforeCreatedAt,
+                beforeId,
+                cancellationToken);
             return Results.Ok(messages);
         })
         .RequireAuthorization();

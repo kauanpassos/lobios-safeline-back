@@ -20,18 +20,51 @@ public class MessageRepository : IMessageRepository
         await document.SetAsync(message, cancellationToken: cancellationToken);
     }
 
-    public async Task<List<CaseMessage>> GetByCaseIdAsync(string caseId, CancellationToken cancellationToken = default)
+    public async Task<List<CaseMessage>> GetByCaseIdAsync(
+        string caseId,
+        int? limit = null,
+        DateTime? beforeCreatedAt = null,
+        string? beforeId = null,
+        CancellationToken cancellationToken = default)
     {
         var query = _firestoreDb.Collection(CollectionName)
-            .WhereEqualTo("CaseId", caseId)
-            .OrderBy("CreatedAt");
+            .WhereEqualTo("CaseId", caseId);
+
+        if (limit is < 1 or > 100)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit), "O limite deve estar entre 1 e 100.");
+        }
+
+        if (limit.HasValue)
+        {
+            query = query
+                .OrderByDescending("CreatedAt")
+                .OrderByDescending(FieldPath.DocumentId)
+                .Limit(limit.Value);
+
+            if (beforeCreatedAt.HasValue && !string.IsNullOrWhiteSpace(beforeId))
+            {
+                query = query.StartAfter(beforeCreatedAt.Value, beforeId);
+            }
+        }
+        else
+        {
+            query = query
+                .OrderBy("CreatedAt")
+                .OrderBy(FieldPath.DocumentId);
+        }
 
         var snapshot = await query.GetSnapshotAsync(cancellationToken);
 
-        return snapshot.Documents
+        var messages = snapshot.Documents
             .Select(doc => doc.ConvertTo<CaseMessage>())
-            .OrderBy(message => message.CreatedAt)
-            .ThenBy(message => message.Id, StringComparer.Ordinal)
             .ToList();
+
+        if (limit.HasValue)
+        {
+            messages.Reverse();
+        }
+
+        return messages;
     }
 }
