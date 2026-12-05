@@ -143,6 +143,38 @@ public sealed class UserRepository : IUserRepository
         return await GetByIdAsync(userId, cancellationToken);
     }
 
+    public async Task<bool> RevokeSessionsAsync(
+        string userId,
+        string actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        var userReference = _firestoreDb.Collection(CollectionName).Document(userId);
+        var auditReference = _firestoreDb.Collection("userAuthorizationAudit").Document();
+
+        return await _firestoreDb.RunTransactionAsync(async transaction =>
+        {
+            var snapshot = await transaction.GetSnapshotAsync(userReference, cancellationToken);
+            if (!snapshot.Exists)
+            {
+                return false;
+            }
+
+            var user = snapshot.ConvertTo<User>();
+            var nextVersion = checked(user.AuthorizationVersion + 1);
+            transaction.Update(userReference, nameof(User.AuthorizationVersion), nextVersion);
+            transaction.Create(auditReference, new UserAuthorizationAuditEntry
+            {
+                ActorUserId = actorUserId,
+                AffectedUserId = userId,
+                Operation = "REVOKE_SESSIONS",
+                AssignmentType = "SESSION",
+                AssignmentValue = "ALL",
+                OccurredAt = DateTime.UtcNow
+            });
+            return true;
+        }, cancellationToken: cancellationToken);
+    }
+
     public async Task UpdateEmailAsync(string userId, string email, CancellationToken cancellationToken = default)
     {
         await _firestoreDb.Collection(CollectionName).Document(userId)

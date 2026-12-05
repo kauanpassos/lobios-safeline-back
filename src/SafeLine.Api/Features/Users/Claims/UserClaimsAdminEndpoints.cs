@@ -90,6 +90,48 @@ public static class UserClaimsAdminEndpoints
         .WithName("GetUserClaims")
         .WithSummary("Consulta as atribuições de acesso de um usuário.");
 
+        group.MapPost("/users/{userId}/sessions/revoke", async (
+            string userId,
+            ClaimsPrincipal operatorUser,
+            IUserRepository userRepository,
+            IHubContext<ChatHub> hubContext,
+            SignalRConnectionManager connectionManager,
+            CancellationToken cancellationToken) =>
+        {
+            var actorUserId = operatorUser.GetUserId();
+            if (string.IsNullOrWhiteSpace(actorUserId))
+            {
+                return Results.Unauthorized();
+            }
+            if (string.Equals(actorUserId, userId, StringComparison.Ordinal))
+            {
+                return Results.Conflict(new { message = "Não é permitido revogar a própria sessão por esta operação." });
+            }
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                return Results.BadRequest(new { message = "O identificador do usuário é obrigatório." });
+            }
+
+            var revoked = await userRepository.RevokeSessionsAsync(
+                userId,
+                actorUserId,
+                cancellationToken);
+            if (!revoked)
+            {
+                return Results.NotFound(new { message = "Usuário não encontrado." });
+            }
+
+            await NotifySessionsRevokedAsync(
+                userId,
+                hubContext,
+                connectionManager,
+                cancellationToken);
+            return Results.NoContent();
+        })
+        .RequireAuthorization("AdminOnly")
+        .WithName("RevokeUserSessions")
+        .WithSummary("Revoga todas as sessões ativas de um usuário sem alterar suas permissões.");
+
         group.MapPost("/users/{userId}/roles/{role}", async (
             string userId,
             string role,
@@ -190,6 +232,45 @@ public static class UserClaimsAdminEndpoints
         })
         .WithName("GetUserClaimsAudit")
         .WithSummary("Consulta alterações de autorização registradas.");
+    }
+
+    private static async Task NotifySessionsRevokedAsync(
+        string userId,
+        IHubContext<ChatHub> hubContext,
+        SignalRConnectionManager connectionManager,
+        CancellationToken cancellationToken)
+    {
+        var connectionIds = connectionManager.GetConnections(userId).ToArray();
+        var memberships = connectionManager.GetUserGroupMemberships(userId);
+        var groupRemovals = connectionIds
+            .Where(memberships.ContainsKey)
+            .SelectMany(connectionId => memberships[connectionId].Select(group =>
+                hubContext.Groups.RemoveFromGroupAsync(connectionId, group, cancellationToken)))
+            .ToArray();
+
+        await Task.WhenAll(groupRemovals);
+
+        foreach (var connectionId in connectionIds)
+        {
+            if (!memberships.TryGetValue(connectionId, out var groups))
+            {
+                continue;
+            }
+
+            foreach (var group in groups)
+            {
+                connectionManager.RemoveFromGroup(connectionId, group);
+            }
+        }
+
+        await Task.WhenAll(connectionIds.Select(connectionId =>
+            hubContext.Clients.Client(connectionId)
+                .SendAsync("AuthorizationRevoked", cancellationToken)));
+
+        foreach (var connectionId in connectionIds)
+        {
+            connectionManager.RemoveConnection(userId, connectionId);
+        }
     }
 
     private static async Task<IResult> ChangeAssignmentAsync(

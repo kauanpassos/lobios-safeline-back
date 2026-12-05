@@ -26,6 +26,10 @@ public interface IUserRepository
         bool grant,
         string actorUserId,
         CancellationToken cancellationToken = default);
+    Task<bool> RevokeSessionsAsync(
+        string userId,
+        string actorUserId,
+        CancellationToken cancellationToken = default);
     Task UpdateEmailAsync(string userId, string email, CancellationToken cancellationToken = default);
     Task UpsertAsync(User user, CancellationToken cancellationToken = default);
 }

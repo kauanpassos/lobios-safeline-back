@@ -47,9 +47,7 @@ public sealed class ExceptionHandlingMiddleware
         {
             _logger.LogError(
                 exception,
-                "Unhandled exception while processing {Method} {Path}. TraceId: {TraceId}",
-                context.Request.Method,
-                context.Request.Path,
+                "Unhandled exception while processing request. TraceId: {TraceId}",
                 context.TraceIdentifier);
 
             if (context.Response.HasStarted)

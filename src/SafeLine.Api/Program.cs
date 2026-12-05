@@ -91,6 +91,7 @@ builder.Services.AddScoped<ICaseRepository, CaseRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMessageRepository, MessageRepository>();
 builder.Services.AddScoped<IAttachmentRepository, AttachmentRepository>();
+builder.Services.AddScoped<AuthorizationVersionValidator>();
 
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<IStorageService, LocalStorageService>();
@@ -138,23 +139,13 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
                 var principal = context.Principal;
                 var userId = principal?.GetUserId();
                 var versionValue = principal?.FindFirstValue(ApplicationAuthorization.AuthorizationVersionClaimType);
-                var userRepository = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
-                if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(versionValue))
-                {
-                    context.Fail("Token sem versão de autorização válida.");
-                    return;
-                }
-
-                var user = await userRepository.GetByIdAsync(userId, context.HttpContext.RequestAborted);
-                var isAuthorizationRefresh =
-                    HttpMethods.IsPost(context.HttpContext.Request.Method) &&
-                    context.HttpContext.Request.Path.Equals(
-                        "/api/v1/users/me/refresh",
-                        StringComparison.OrdinalIgnoreCase);
-                if (user is null ||
-                    (!isAuthorizationRefresh &&
-                     !ApplicationAuthorization.IsAuthorizationVersionCurrent(
-                         user.AuthorizationVersion, versionValue)))
+                var versionValidator = context.HttpContext.RequestServices
+                    .GetRequiredService<AuthorizationVersionValidator>();
+                var user = await versionValidator.GetCurrentUserAsync(
+                    userId,
+                    versionValue,
+                    context.HttpContext.RequestAborted);
+                if (user is null)
                 {
                     context.Fail("A sessão foi revogada. Autentique-se novamente.");
                     return;

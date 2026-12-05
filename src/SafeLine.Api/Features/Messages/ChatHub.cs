@@ -11,27 +11,46 @@ namespace SafeLine.Api.Features.Messages;
 public class ChatHub : Hub
 {
     private readonly ICaseRepository _caseRepository;
-    private readonly IUserRepository _userRepository;
+    private readonly AuthorizationVersionValidator _authorizationVersionValidator;
     private readonly SignalRConnectionManager _connectionManager;
 
     public ChatHub(
         ICaseRepository caseRepository,
-        IUserRepository userRepository,
+        AuthorizationVersionValidator authorizationVersionValidator,
         SignalRConnectionManager connectionManager)
     {
         _caseRepository = caseRepository;
-        _userRepository = userRepository;
+        _authorizationVersionValidator = authorizationVersionValidator;
         _connectionManager = connectionManager;
     }
 
-    public override Task OnConnectedAsync()
+    public override async Task OnConnectedAsync()
     {
         var userId = Context.User?.GetUserId();
-        if (!string.IsNullOrEmpty(userId))
+        var tokenVersion = Context.User?.FindFirstValue(
+            ApplicationAuthorization.AuthorizationVersionClaimType);
+        if (string.IsNullOrWhiteSpace(userId) ||
+            await _authorizationVersionValidator.GetCurrentUserAsync(
+                userId,
+                tokenVersion,
+                Context.ConnectionAborted) is null)
         {
-            _connectionManager.AddConnection(userId, Context.ConnectionId);
+            Context.Abort();
+            return;
         }
-        return base.OnConnectedAsync();
+
+        _connectionManager.AddConnection(userId, Context.ConnectionId);
+        if (await _authorizationVersionValidator.GetCurrentUserAsync(
+                userId,
+                tokenVersion,
+                Context.ConnectionAborted) is null)
+        {
+            _connectionManager.RemoveConnection(userId, Context.ConnectionId);
+            Context.Abort();
+            return;
+        }
+
+        await base.OnConnectedAsync();
     }
 
     public override Task OnDisconnectedAsync(Exception? exception)
@@ -50,14 +69,14 @@ public class ChatHub : Hub
             throw new HubException("Usuário não autenticado.");
 
         var userId = Context.User.GetUserId();
-        var user = string.IsNullOrWhiteSpace(userId)
-            ? null
-            : await _userRepository.GetByIdAsync(userId, Context.ConnectionAborted);
         var tokenVersion = Context.User.FindFirstValue(ApplicationAuthorization.AuthorizationVersionClaimType);
-        if (user is null ||
-            !ApplicationAuthorization.IsAuthorizationVersionCurrent(
-                user.AuthorizationVersion, tokenVersion))
+        var user = await _authorizationVersionValidator.GetCurrentUserAsync(
+            userId,
+            tokenVersion,
+            Context.ConnectionAborted);
+        if (user is null)
         {
+            Context.Abort();
             throw new HubException("Sua autorização foi revogada. Reconecte-se.");
         }
 
@@ -72,6 +91,32 @@ public class ChatHub : Hub
 
         await Groups.AddToGroupAsync(Context.ConnectionId, caseId);
         _connectionManager.AddToGroup(Context.ConnectionId, caseId);
+
+        var versionIsCurrent = false;
+        try
+        {
+            versionIsCurrent = await _authorizationVersionValidator.GetCurrentUserAsync(
+                userId,
+                tokenVersion,
+                Context.ConnectionAborted) is not null;
+        }
+        finally
+        {
+            if (!versionIsCurrent)
+            {
+                await Groups.RemoveFromGroupAsync(
+                    Context.ConnectionId,
+                    caseId,
+                    CancellationToken.None);
+                _connectionManager.RemoveFromGroup(Context.ConnectionId, caseId);
+            }
+        }
+
+        if (!versionIsCurrent)
+        {
+            Context.Abort();
+            throw new HubException("Sua autorização foi revogada. Reconecte-se.");
+        }
     }
 
     public async Task LeaveCaseGroup(string caseId)
