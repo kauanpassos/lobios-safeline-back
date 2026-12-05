@@ -7,6 +7,7 @@ using Microsoft.IdentityModel.Tokens;
 using Google.Cloud.Firestore;
 using FluentValidation;
 using Serilog;
+using Serilog.Events;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.SignalR;
 
@@ -53,7 +54,10 @@ if (allowedCorsOrigins.Any(origin =>
 }
 
 builder.Host.UseSerilog((context, configuration) =>
-    configuration.WriteTo.Console().Enrich.FromLogContext());
+    configuration
+        .MinimumLevel.Override("Microsoft.AspNetCore.Hosting.Diagnostics", LogEventLevel.Warning)
+        .WriteTo.Console()
+        .Enrich.FromLogContext());
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
@@ -229,6 +233,7 @@ builder.Services.AddRateLimiter(options =>
 
 var app = builder.Build();
 
+app.UseSerilogRequestLogging();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.Use(async (context, next) =>
